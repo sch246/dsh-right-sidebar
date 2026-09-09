@@ -1,0 +1,7 @@
+# Workspace-owned sidebar
+
+The user explicitly changed the ownership rule: “单实例，跨会话不变，跨工作区变化” applies to context graph; achieving it requires the sidebar itself to retain state across sessions and switch state across workspaces. Other features may still open multiple instances. This supersedes the per-session meaning recorded on 2026-09-06; that earlier feedback was valid at the time and remains unedited history.
+
+Read-only inspection found the plugin currently persists `PersistedPayload.sessions` and binds `rightbar.view` with `scope: 'session'` (`packages/dsh-right-sidebar/src/client/service.ts`, `src/client/index.ts`). Harness already defines a generated UUID `WorkspaceId`, explicitly distinct from its directory path (`packages/workspace/workspace/src/types.ts:12`), and exposes workspace navigation through `uiWorkspace` (`packages/client/ui-workspace/src/client/navigation.ts`). The intended change can reuse this identity; changing only a browser key would leave mounting, request validation and restoration session-owned.
+
+This revision updates the installation map and its state revision. It does not change runtime source, the tracked Host patch, profile, build artifacts, service activation or existing saved layouts. Migration must preserve drafts and resolve multiple legacy session layouts within a workspace without silently discarding them. No behavior tests were added or run.

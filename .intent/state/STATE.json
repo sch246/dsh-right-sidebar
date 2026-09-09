@@ -1,7 +1,7 @@
 {
   "$schema": "meta-intent/0.2/state",
   "id": "dsh-right-sidebar",
-  "revision": "0.4.0-draft.17",
+  "revision": "0.4.0-draft.18",
   "status": "draft",
   "document": "STATE.md",
   "logs": [
@@ -55,7 +55,8 @@
     "../logs/2026-09-07-standardized-workspace-operations.md",
     "../logs/2026-09-08-focus-navigation-repair.md",
     "../logs/2026-09-08-group-focus-and-navigation.md",
-    "../logs/2026-09-08-unified-navigation-commit.md"
+    "../logs/2026-09-08-unified-navigation-commit.md",
+    "../logs/2026-09-09-workspace-owned-sidebar.md"
   ],
   "protocol": {
     "id": "meta-intent",
