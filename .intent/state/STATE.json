@@ -1,7 +1,7 @@
 {
   "$schema": "meta-intent/0.2/state",
   "id": "dsh-right-sidebar",
-  "revision": "0.4.0-draft.18",
+  "revision": "0.4.0-draft.20",
   "status": "draft",
   "document": "STATE.md",
   "logs": [
@@ -56,7 +56,9 @@
     "../logs/2026-09-08-focus-navigation-repair.md",
     "../logs/2026-09-08-group-focus-and-navigation.md",
     "../logs/2026-09-08-unified-navigation-commit.md",
-    "../logs/2026-09-09-workspace-owned-sidebar.md"
+    "../logs/2026-09-09-workspace-owned-sidebar.md",
+    "../logs/2026-09-14-official-sidebar-base.md",
+    "../logs/2026-09-19-official-sidebar-016-reconstruction.md"
   ],
   "protocol": {
     "id": "meta-intent",
@@ -79,9 +81,9 @@
       "id": "target.deepseek-harness",
       "kind": "git-repository",
       "uri": "https://github.com/deepseek-ai/deepseek-harness.git",
-      "revision": "0a53fb55bea101816fa226bb964ae2bed71c343b",
-      "scope": "official dsh-v0.1.2-alpha.2 recomposition target",
-      "worktree": "locally installed existing owned patch; unrelated Host changes remain outside this realization"
+      "revision": "ddefc45fbc7f8e46dd73185e68295696d1297887",
+      "scope": "official 0.1.6-alpha.2 sidebar and DockKit reconstruction base",
+      "worktree": "isolated Host enhancement; no profile activation or service restart"
     },
     {
       "id": "protocol.meta-intent",

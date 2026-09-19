@@ -1,7 +1,7 @@
 {
   "name": "@dsh-external/dsh-right-sidebar",
-  "version": "0.0.5",
-  "description": "DSH Web 右侧边栏工作台：全高 details 列、分组标签、停靠预览与浏览器恢复",
+  "version": "0.0.6",
+  "description": "Sidebar intent and legacy migration archive; current Hosts use the official sidebar",
   "private": true,
   "type": "module",
   "main": "./lib/index.js",
@@ -33,17 +33,5 @@
     },
     "./package.json": "./package.json"
   },
-  "dsh": {
-    "bundle": {
-      "patch": "./cordis.patch.yml"
-    },
-    "client": {
-      "inject": [
-        "@deepseek-ai/dsh-client-ui-renderer",
-        "@deepseek-ai/dsh-client-ui-layout",
-        "@deepseek-ai/dsh-client-locale"
-      ],
-      "platform": "web"
-    }
-  }
+  "deprecated": "Use the official @deepseek-ai/dsh-client-ui-sidebar-right; retained source is historical migration evidence."
 }
