@@ -1,5 +1,8 @@
-/** Sole runtime owner of launcher registrations and per-session grouped layouts. */
+/** Sole runtime owner of launcher registrations and per-workspace grouped layouts. */
 import type { Context } from '@deepseek-ai/cordis'
+import type {} from '@deepseek-ai/dsh-client-ui-session/client'
+import type {} from '@deepseek-ai/dsh-api-workspace-controller/client'
+import type { WorkspaceWorkbenchView } from './WorkspaceWorkbench'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots'
 import type {
   PanelInjected,
@@ -9,6 +12,7 @@ import type {
   RightSidebarNavigation,
   RightSidebarNavigationOptions,
   RightSidebarInstance,
+  RightSidebarInstanceMembership,
   RightSidebarInstanceInput,
   RightSidebarInstanceUpdate,
   RightSidebarInstanceViewUpdate,
@@ -20,6 +24,7 @@ import type {
   RightSidebarRestorer,
   RightSidebarService,
   RightSidebarSessionId,
+  RightSidebarWorkspaceId,
   RightSidebarTabOrientation,
   RightSidebarTarget,
   RightSidebarWorkbench,
@@ -43,7 +48,7 @@ interface RuntimeInstance extends RightSidebarInstance {
   readonly onNavigate?: (descriptor: unknown, navigation: RightSidebarNavigation) => boolean | Promise<boolean>
 }
 
-interface SessionRecord {
+interface WorkspaceRecord {
   snapshot: RightSidebarWorkbench
   readonly listeners: Set<() => void>
   readonly source: HostObservable<RightSidebarWorkbench>
@@ -54,7 +59,7 @@ interface LauncherRegistration extends RightSidebarLauncherEntry {
 }
 
 interface PanelBinding {
-  readonly sessionId: RightSidebarSessionId
+  readonly workspaceId: RightSidebarWorkspaceId
 }
 
 interface NavigationEntry {
@@ -75,6 +80,7 @@ interface ClosingOperation {
 
 interface PersistedInstance {
   readonly id: string
+  readonly sourceSessionId?: RightSidebarSessionId
   readonly viewId: string
   readonly title: string
   readonly preview: boolean
@@ -108,20 +114,37 @@ interface PersistedWorkbench {
 }
 
 interface PersistedPayload {
-  readonly version: 1
-  readonly sessions: Readonly<Record<string, PersistedWorkbench>>
+  readonly version: 2
+  readonly workspaces: Readonly<Record<string, PersistedWorkbench>>
 }
 
-const STORAGE_KEY = '@dsh-external/dsh-right-sidebar/workbench/1'
-const INVALID_STORAGE_KEY = '@dsh-external/dsh-right-sidebar/workbench/1-invalid-backup'
+const LEGACY_STORAGE_KEY = '@dsh-external/dsh-right-sidebar/workbench/1'
+const STORAGE_KEY = '@dsh-external/dsh-right-sidebar/workbench/workspace/2'
+const INVALID_STORAGE_KEY = `${STORAGE_KEY}-invalid-backup`
 const DEFAULT_RAIL_WIDTH = 180
 
 /** Internal implementation behind the frozen public Context service. */
 export class RightSidebarRuntime implements RightSidebarService {
   readonly #ctx: Context
-  readonly #sessions = new Map<RightSidebarSessionId, SessionRecord>()
+  readonly #workspaces = new Map<RightSidebarWorkspaceId, WorkspaceRecord>()
+  readonly #instanceListeners = new Set<() => void>()
+  #instanceMembership: readonly RightSidebarInstanceMembership[] = []
+  readonly instances: HostObservable<readonly RightSidebarInstanceMembership[]> = {
+    getSnapshot: () => this.#instanceMembership,
+    subscribe: listener => { this.#instanceListeners.add(listener); return () => { this.#instanceListeners.delete(listener) } },
+  }
+  readonly #viewListeners = new Set<() => void>()
+  #views: readonly WorkspaceWorkbenchView[] = []
+  readonly workbenchViews: HostObservable<readonly WorkspaceWorkbenchView[]> = {
+    getSnapshot: () => this.#views,
+    subscribe: listener => { this.#viewListeners.add(listener); return () => { this.#viewListeners.delete(listener) } },
+  }
+  readonly currentWorkspace: HostObservable<RightSidebarWorkspaceId | undefined> = {
+    getSnapshot: () => this.#binding?.workspaceId,
+    subscribe: listener => { this.#viewListeners.add(listener); return () => { this.#viewListeners.delete(listener) } },
+  }
   readonly #launcherListeners = new Set<() => void>()
-  readonly #closing = new Map<RightSidebarSessionId, Map<string, ClosingOperation>>()
+  readonly #closing = new Map<RightSidebarWorkspaceId, Map<string, ClosingOperation>>()
   readonly #restorers = new Map<string, RightSidebarRestorer>()
   readonly #openGenerations = new Map<string, number>()
   readonly #history = new Map<string, GroupHistory>()
@@ -130,7 +153,7 @@ export class RightSidebarRuntime implements RightSidebarService {
   readonly #navigationOrder = new WeakMap<AbortController, number>()
   #nextNavigation = 0
   #focusEpoch = 0
-  #focusRequest: { readonly sessionId: RightSidebarSessionId; readonly groupId: string; readonly epoch: number; readonly hold: boolean } | undefined
+  #focusRequest: { readonly workspaceId: RightSidebarWorkspaceId; readonly groupId: string; readonly epoch: number; readonly hold: boolean } | undefined
   readonly #offViewChanges: () => void
   readonly #persisted: Record<string, PersistedWorkbench>
   #launchers: readonly LauncherRegistration[] = Object.freeze([])
@@ -153,6 +176,44 @@ export class RightSidebarRuntime implements RightSidebarService {
     this.#offViewChanges = ctx.on('slots/changed', (key) => {
       if (key === 'rightbar.view') this.#reconcileViews()
     })
+  }
+
+  /** Select the Host registry workspace without rebinding on same-workspace Session switches. */
+  selectWorkspace(workspaceId: RightSidebarWorkspaceId | undefined): void {
+    this.#assertAlive()
+    this.#ctx.layout.selectDetailsWorkspace(workspaceId)
+    if (this.#binding?.workspaceId === workspaceId) return
+    for (const controller of this.#navigations.values()) controller.abort(new Error('workspace replaced'))
+    this.#navigations.clear()
+    this.#focusRequest = undefined
+    this.#binding = undefined
+    if (workspaceId !== undefined) {
+      const face = this.createPanelFace(workspaceId)
+      this.#views = [...this.#views.filter(view => view.workspaceId !== workspaceId), { workspaceId, face }]
+    }
+    this.#notify(this.#viewListeners)
+  }
+
+  /** @inheritdoc */
+  listLegacyLayouts(workspaceId: RightSidebarWorkspaceId): readonly RightSidebarSessionId[] {
+    this.#assertAlive()
+    const members = this.#ctx.workspaces.list.getSnapshot().items.find(item => item.workspaceId === workspaceId)?.sessionIds ?? []
+    const legacy = readLegacyPersisted()
+    return members.filter(id => legacy[id] !== undefined)
+  }
+
+  /** @inheritdoc */
+  importLegacyLayout(workspaceId: RightSidebarWorkspaceId, sessionId: RightSidebarSessionId): void {
+    this.#assertMounted(workspaceId)
+    if (!this.listLegacyLayouts(workspaceId).includes(sessionId)) throw new Error('right-sidebar: selected legacy layout does not belong to this workspace')
+    const session = this.#workspace(workspaceId)
+    if (groupsOf(session.snapshot.root).some(group => group.instances.length > 0)) throw new Error('right-sidebar: import requires an empty workspace; saved layouts are never merged')
+    const selected = readLegacyPersisted()[sessionId]
+    if (selected === undefined) throw new Error('right-sidebar: selected legacy layout is unavailable')
+    const snapshot = hydrateWorkbench(selected, sessionId)
+    this.#reserveIdentities(snapshot.root)
+    this.#write(session, snapshot)
+    for (const viewId of this.#restorers.keys()) void this.#restoreView(viewId)
   }
 
   /** @inheritdoc */
@@ -193,27 +254,27 @@ export class RightSidebarRuntime implements RightSidebarService {
   }
 
   /** @inheritdoc */
-  async launch(sessionId: RightSidebarSessionId, launcherId: string, selection?: unknown): Promise<void> {
-    this.#assertMounted(sessionId)
+  async launch(workspaceId: RightSidebarWorkspaceId, launcherId: string, selection?: unknown): Promise<void> {
+    this.#assertMounted(workspaceId)
     const launcher = this.#launchers.find(current => current.id === launcherId)
     if (launcher === undefined) {
       throw new RightSidebarError('unknown-launcher', `right-sidebar: launcher "${launcherId}" is not registered`)
     }
-    await launcher.open(sessionId, selection)
+    await launcher.open(workspaceId, selection)
   }
 
   /** @inheritdoc */
   async openInstance(
-    sessionId: RightSidebarSessionId,
+    workspaceId: RightSidebarWorkspaceId,
     input: RightSidebarInstanceInput,
     options: RightSidebarOpenOptions = {},
   ): Promise<string> {
-    this.#assertMounted(sessionId)
+    this.#assertMounted(workspaceId)
     this.#assertView(input.viewId)
     const restoreDescriptor = cloneDescriptor(input.restoreDescriptor)
-    const session = this.#session(sessionId)
+    const session = this.#workspace(workspaceId)
     const existingGroup = groupContaining(session.snapshot.root, input.id)
-    const navigation = options.navigation ?? this.beginNavigation(sessionId, {
+    const navigation = options.navigation ?? this.beginNavigation(workspaceId, {
       ...(options.target === undefined ? {} : { target: options.target }),
     })
     const assertCurrent = (): void => {
@@ -221,7 +282,7 @@ export class RightSidebarRuntime implements RightSidebarService {
     }
     assertCurrent()
     if (existingGroup !== undefined) {
-      this.#advanceOpenGeneration(`${String(sessionId)}\u0000group:${existingGroup.id}`)
+      this.#advanceOpenGeneration(`${String(workspaceId)}\u0000group:${existingGroup.id}`)
       if (!navigation.commit(input.id, {
         descriptor: restoreDescriptor,
         title: input.title,
@@ -231,7 +292,7 @@ export class RightSidebarRuntime implements RightSidebarService {
     }
 
     let targetGroup = this.#resolveOpenGroup(session, options.target)
-    const operationKey = `${String(sessionId)}\u0000${targetGroup === undefined
+    const operationKey = `${String(workspaceId)}\u0000${targetGroup === undefined
       ? targetKey(options.target, session.snapshot.activeGroupId)
       : `group:${targetGroup.id}`}`
     const generation = this.#advanceOpenGeneration(operationKey)
@@ -239,7 +300,7 @@ export class RightSidebarRuntime implements RightSidebarService {
       ? targetGroup?.instances.find(instance => instance.preview) as RuntimeInstance | undefined
       : undefined
     if (priorPreview !== undefined) {
-      const closed = await this.#requestClose(sessionId, priorPreview)
+      const closed = await this.#requestClose(workspaceId, priorPreview)
       this.#assertOpenCurrent(operationKey, generation)
       assertCurrent()
       if (!closed) {
@@ -268,16 +329,17 @@ export class RightSidebarRuntime implements RightSidebarService {
         throw new RightSidebarError('unknown-group', 'right-sidebar: target group is unavailable')
       }
       const source = groupContaining(root, relative.fromInstanceId)
-      if (source === undefined) this.#throwUnknownInstance(sessionId, relative.fromInstanceId)
+      if (source === undefined) this.#throwUnknownInstance(workspaceId, relative.fromInstanceId)
       const created = this.#newGroup(session.snapshot.defaultTabOrientation)
       groupId = created.id
       root = splitGroup(root, source.id, relative.direction, created, this.#newId('split'))
     }
 
     if (targetGroup?.activeInstanceId !== undefined
-      && !this.#history.has(`${String(sessionId)}\u0000${targetGroup.id}`)) this.recordNavigation(sessionId, targetGroup.activeInstanceId)
+      && !this.#history.has(`${String(workspaceId)}\u0000${targetGroup.id}`)) this.recordNavigation(workspaceId, targetGroup.activeInstanceId)
     const opened: RuntimeInstance = Object.freeze({
       id: input.id,
+      sourceSessionId: input.sourceSessionId,
       viewId: input.viewId,
       title: input.title,
       preview: options.preview === true,
@@ -299,19 +361,19 @@ export class RightSidebarRuntime implements RightSidebarService {
   }
 
   /** @inheritdoc */
-  getInstanceGroup(sessionId: RightSidebarSessionId, id: string): string {
+  getInstanceGroup(workspaceId: RightSidebarWorkspaceId, id: string): string {
     this.#assertAlive()
-    const session = this.#sessions.get(sessionId)
+    const session = this.#workspaces.get(workspaceId)
     const group = session === undefined ? undefined : groupContaining(session.snapshot.root, id)
-    if (group === undefined) this.#throwUnknownInstance(sessionId, id)
+    if (group === undefined) this.#throwUnknownInstance(workspaceId, id)
     return group.id
   }
 
   /** @inheritdoc */
-  resolveTarget(sessionId: RightSidebarSessionId, target: RightSidebarTarget): string | undefined {
+  resolveTarget(workspaceId: RightSidebarWorkspaceId, target: RightSidebarTarget): string | undefined {
     this.#assertAlive()
-    const session = this.#sessions.get(sessionId)
-    if (session === undefined) this.#throwUnknownInstance(sessionId, 'fromInstanceId' in target ? target.fromInstanceId : '')
+    const session = this.#workspaces.get(workspaceId)
+    if (session === undefined) this.#throwUnknownInstance(workspaceId, 'fromInstanceId' in target ? target.fromInstanceId : '')
     if ('groupId' in target) {
       if (findGroup(session.snapshot.root, target.groupId) === undefined) {
         throw new RightSidebarError('unknown-group', `right-sidebar: group "${target.groupId}" is unavailable`)
@@ -319,29 +381,29 @@ export class RightSidebarRuntime implements RightSidebarService {
       return target.groupId
     }
     const source = groupContaining(session.snapshot.root, target.fromInstanceId)
-    if (source === undefined) this.#throwUnknownInstance(sessionId, target.fromInstanceId)
+    if (source === undefined) this.#throwUnknownInstance(workspaceId, target.fromInstanceId)
     return resolveDirectionalGroup(session.snapshot.root, source.id, target.direction)
   }
 
   /** @inheritdoc */
-  activateInstance(sessionId: RightSidebarSessionId, id: string): void {
-    this.#assertMounted(sessionId)
-    const session = this.#knownSession(sessionId, id)
+  activateInstance(workspaceId: RightSidebarWorkspaceId, id: string): void {
+    this.#assertMounted(workspaceId)
+    const session = this.#knownWorkspace(workspaceId, id)
     const group = groupContaining(session.snapshot.root, id) as RightSidebarGroup
     this.#activate(session, group.id, id)
   }
 
   /** @inheritdoc */
-  pinInstance(sessionId: RightSidebarSessionId, id: string): void {
+  pinInstance(workspaceId: RightSidebarWorkspaceId, id: string): void {
     this.#assertAlive()
-    const session = this.#knownSession(sessionId, id)
+    const session = this.#knownWorkspace(workspaceId, id)
     this.#pin(session, groupContaining(session.snapshot.root, id) as RightSidebarGroup, id)
   }
 
   /** @inheritdoc */
-  updateInstance(sessionId: RightSidebarSessionId, id: string, update: RightSidebarInstanceUpdate): void {
+  updateInstance(workspaceId: RightSidebarWorkspaceId, id: string, update: RightSidebarInstanceUpdate): void {
     this.#assertAlive()
-    const session = this.#knownSession(sessionId, id)
+    const session = this.#knownWorkspace(workspaceId, id)
     const group = groupContaining(session.snapshot.root, id) as RightSidebarGroup
     const current = group.instances.find(instance => instance.id === id) as RuntimeInstance
     const replacesDescriptor = Object.prototype.hasOwnProperty.call(update, 'restoreDescriptor')
@@ -356,14 +418,14 @@ export class RightSidebarRuntime implements RightSidebarService {
 
   /** @inheritdoc */
   switchInstanceView(
-    sessionId: RightSidebarSessionId,
+    workspaceId: RightSidebarWorkspaceId,
     id: string,
     update: RightSidebarInstanceViewUpdate,
   ): void {
     this.#assertAlive()
     this.#assertView(update.viewId)
     const descriptor = cloneDescriptor(update.restoreDescriptor)
-    const session = this.#knownSession(sessionId, id)
+    const session = this.#knownWorkspace(workspaceId, id)
     const group = groupContaining(session.snapshot.root, id) as RightSidebarGroup
     const current = group.instances.find(instance => instance.id === id) as RuntimeInstance
     this.#replaceInstance(session, group, current, Object.freeze({
@@ -379,50 +441,50 @@ export class RightSidebarRuntime implements RightSidebarService {
   }
 
   /** @inheritdoc */
-  async closeInstance(sessionId: RightSidebarSessionId, id: string): Promise<void> {
+  async closeInstance(workspaceId: RightSidebarWorkspaceId, id: string): Promise<void> {
     this.#assertAlive()
-    const session = this.#knownSession(sessionId, id)
+    const session = this.#knownWorkspace(workspaceId, id)
     const group = groupContaining(session.snapshot.root, id) as RightSidebarGroup
     const instance = group.instances.find(current => current.id === id) as RuntimeInstance
-    if (!await this.#requestClose(sessionId, instance)) return
+    if (!await this.#requestClose(workspaceId, instance)) return
     const currentGroup = groupContaining(session.snapshot.root, id)
     if (currentGroup === undefined || !currentGroup.instances.includes(instance)) return
     this.#removeInstance(session, currentGroup, instance, true)
   }
 
   /** Record a committed feature navigation checkpoint for an instance. */
-  recordNavigation(sessionId: RightSidebarSessionId, id: string): void {
-    const session = this.#knownSession(sessionId, id)
+  recordNavigation(workspaceId: RightSidebarWorkspaceId, id: string): void {
+    const session = this.#knownWorkspace(workspaceId, id)
     const group = groupContaining(session.snapshot.root, id) as RightSidebarGroup
     const instance = group.instances.find(value => value.id === id) as RuntimeInstance
     this.#recordNavigation(session, group, id, instance.restoreDescriptor)
   }
 
   /** Start once per request object so waterfall delegation cannot revive a stale request. */
-  beginNavigation(sessionId: RightSidebarSessionId, options: RightSidebarNavigationOptions = {}): RightSidebarNavigation {
+  beginNavigation(workspaceId: RightSidebarWorkspaceId, options: RightSidebarNavigationOptions = {}): RightSidebarNavigation {
     if (options.request !== undefined) {
       const existing = this.#requests.get(options.request)
       if (existing !== undefined) return existing
     }
-    this.#assertMounted(sessionId)
-    const session = this.#session(sessionId)
+    this.#assertMounted(workspaceId)
+    const session = this.#workspace(workspaceId)
     const origin = options.sourceInstanceId === undefined ? undefined : groupContaining(session.snapshot.root, options.sourceInstanceId)
-    if (options.sourceInstanceId !== undefined && origin === undefined) this.#throwUnknownInstance(sessionId, options.sourceInstanceId)
+    if (options.sourceInstanceId !== undefined && origin === undefined) this.#throwUnknownInstance(workspaceId, options.sourceInstanceId)
     const groupId = this.#resolveOpenGroup(session, options.target)?.id ?? origin?.id ?? session.snapshot.activeGroupId
-    const navigation = this.#beginNavigation(sessionId, groupId, options)
+    const navigation = this.#beginNavigation(workspaceId, groupId, options)
     if (options.request !== undefined) this.#requests.set(options.request, navigation)
     return navigation
   }
 
   #beginNavigation(
-    sessionId: RightSidebarSessionId,
+    workspaceId: RightSidebarWorkspaceId,
     groupId: string,
     options: RightSidebarNavigationOptions,
     replay?: { history: GroupHistory; index: number; id: string },
   ): RightSidebarNavigation {
-    const session = this.#session(sessionId)
+    const session = this.#workspace(workspaceId)
     const binding = this.#binding
-    const key = `${String(sessionId)}\u0000${groupId}`
+    const key = `${String(workspaceId)}\u0000${groupId}`
     const group = findGroup(session.snapshot.root, groupId)
     const active = group?.instances.find(instance => instance.id === group.activeInstanceId) as RuntimeInstance | undefined
     if (group !== undefined && active?.availability === 'ready' && !this.#history.has(key)) {
@@ -443,7 +505,7 @@ export class RightSidebarRuntime implements RightSidebarService {
       if (!current()) return false
       const destination = groupContaining(session.snapshot.root, id)
       if (destination === undefined || (replay !== undefined && destination.id !== groupId)) return false
-      const destinationKey = `${String(sessionId)}\u0000${destination.id}`
+      const destinationKey = `${String(workspaceId)}\u0000${destination.id}`
       const prior = this.#navigations.get(destinationKey)
       if (prior !== undefined && prior !== controller) {
         if ((this.#navigationOrder.get(prior) ?? 0) > order) return false
@@ -488,21 +550,21 @@ export class RightSidebarRuntime implements RightSidebarService {
   }
 
   /** Read one group's in-memory navigation ability. */
-  getNavigation(sessionId: RightSidebarSessionId, groupId: string): RightSidebarGroupNavigation {
+  getNavigation(workspaceId: RightSidebarWorkspaceId, groupId: string): RightSidebarGroupNavigation {
     this.#assertAlive()
-    const session = this.#sessions.get(sessionId)
+    const session = this.#workspaces.get(workspaceId)
     const live = new Set(session === undefined
       ? []
       : findGroup(session.snapshot.root, groupId)?.instances
         .filter(instance => instance.availability === 'ready').map(instance => instance.id) ?? [])
-    return navigationAbility(this.#history.get(`${String(sessionId)}\u0000${groupId}`), live)
+    return navigationAbility(this.#history.get(`${String(workspaceId)}\u0000${groupId}`), live)
   }
 
   /** Navigate a group's in-memory feature history. */
-  async navigateHistory(sessionId: RightSidebarSessionId, groupId: string, direction: -1 | 1): Promise<void> {
-    this.#assertMounted(sessionId)
-    const session = this.#session(sessionId)
-    const history = this.#history.get(`${String(sessionId)}\u0000${groupId}`)
+  async navigateHistory(workspaceId: RightSidebarWorkspaceId, groupId: string, direction: -1 | 1): Promise<void> {
+    this.#assertMounted(workspaceId)
+    const session = this.#workspace(workspaceId)
+    const history = this.#history.get(`${String(workspaceId)}\u0000${groupId}`)
     if (history === undefined || history.busy) return
     const group = findGroup(session.snapshot.root, groupId)
     let targetIndex = history.cursor + direction
@@ -515,7 +577,7 @@ export class RightSidebarRuntime implements RightSidebarService {
     }
     if (target === undefined || instance === undefined) return
     history.busy = true
-    const navigation = this.#beginNavigation(sessionId, groupId, { sourceInstanceId: target.id }, { history, index: targetIndex, id: target.id })
+    const navigation = this.#beginNavigation(workspaceId, groupId, { sourceInstanceId: target.id }, { history, index: targetIndex, id: target.id })
     this.#notifyHistory(session)
     try {
       if (instance.onNavigate !== undefined && !sameDescriptor(instance.restoreDescriptor, target.descriptor)) {
@@ -529,13 +591,14 @@ export class RightSidebarRuntime implements RightSidebarService {
     }
   }
 
-  /** Create the renderer face for one session occurrence. */
-  createPanelFace(sessionId: RightSidebarSessionId): PanelInjected {
-    const binding: PanelBinding = { sessionId }
-    const session = this.#session(sessionId)
+  /** Create the renderer face for one workspace occurrence. */
+  createPanelFace(workspaceId: RightSidebarWorkspaceId): PanelInjected {
+    const binding: PanelBinding = { workspaceId }
+    const session = this.#workspace(workspaceId)
+    this.#binding = binding
     return {
       hooks: { workbench: session.source, launchers: this.#launcherSource },
-      mountWorkbench: () => this.#mount(binding),
+      mountWorkbench: () => () => {},
       showLauncher: () => {
         this.#assertBinding(binding)
         const group = findGroup(session.snapshot.root, session.snapshot.activeGroupId) as RightSidebarGroup
@@ -547,12 +610,12 @@ export class RightSidebarRuntime implements RightSidebarService {
       },
       launch: async launcherId => {
         this.#assertBinding(binding)
-        await this.launch(sessionId, launcherId)
+        await this.launch(workspaceId, launcherId)
       },
       activateInstance: id => {
         this.#assertBinding(binding)
         const group = groupContaining(session.snapshot.root, id)
-        if (group === undefined) this.#throwUnknownInstance(sessionId, id)
+        if (group === undefined) this.#throwUnknownInstance(workspaceId, id)
         this.#activate(session, group.id, id)
       },
       activateGroup: groupId => {
@@ -567,31 +630,31 @@ export class RightSidebarRuntime implements RightSidebarService {
       },
       pinInstance: id => {
         this.#assertBinding(binding)
-        this.pinInstance(sessionId, id)
+        this.pinInstance(workspaceId, id)
       },
       closeInstance: async id => {
         this.#assertBinding(binding)
-        await this.closeInstance(sessionId, id)
+        await this.closeInstance(workspaceId, id)
       },
       navigateHistory: (groupId, direction) => {
         this.#assertBinding(binding)
-        return this.navigateHistory(sessionId, groupId, direction)
+        return this.navigateHistory(workspaceId, groupId, direction)
       },
-      getNavigation: groupId => this.getNavigation(sessionId, groupId),
+      getNavigation: groupId => this.getNavigation(workspaceId, groupId),
       takeFocusRequest: () => {
         const request = this.#focusRequest
         this.#focusRequest = undefined
-        return request?.sessionId === sessionId && request.epoch === this.#focusEpoch
+        return request?.workspaceId === workspaceId && request.epoch === this.#focusEpoch
           ? { groupId: request.groupId, hold: request.hold } : undefined
       },
       noteInteraction: () => { this.#focusEpoch++ },
       retryRestore: async id => {
         this.#assertBinding(binding)
-        await this.#restoreInstance(sessionId, id, true)
+        await this.#restoreInstance(workspaceId, id, true)
       },
       moveInstance: (id, target) => {
         this.#assertBinding(binding)
-        this.#moveInstance(sessionId, id, target)
+        this.#moveInstance(workspaceId, id, target)
       },
       setGroupTabOrientation: (groupId, orientation) => {
         this.#assertBinding(binding)
@@ -630,10 +693,16 @@ export class RightSidebarRuntime implements RightSidebarService {
     this.#launchers = Object.freeze([])
     this.#restorers.clear()
     this.#notify(this.#launcherListeners)
-    for (const session of this.#sessions.values()) this.#notify(session.listeners)
+    for (const session of this.#workspaces.values()) this.#notify(session.listeners)
     this.#launcherListeners.clear()
-    for (const session of this.#sessions.values()) session.listeners.clear()
-    this.#sessions.clear()
+    this.#views = []
+    this.#notify(this.#viewListeners)
+    this.#viewListeners.clear()
+    this.#ctx.layout.releaseDetails()
+    for (const session of this.#workspaces.values()) session.listeners.clear()
+    this.#workspaces.clear()
+    this.#publishInstances()
+    this.#instanceListeners.clear()
     this.#closing.clear()
     this.#openGenerations.clear()
     this.#history.clear()
@@ -642,7 +711,7 @@ export class RightSidebarRuntime implements RightSidebarService {
     this.#navigations.clear()
   }
 
-  #resolveOpenGroup(session: SessionRecord, target: RightSidebarTarget | undefined): RightSidebarGroup | undefined {
+  #resolveOpenGroup(session: WorkspaceRecord, target: RightSidebarTarget | undefined): RightSidebarGroup | undefined {
     if (target === undefined) return findGroup(session.snapshot.root, session.snapshot.activeGroupId)
     if ('groupId' in target) {
       const group = findGroup(session.snapshot.root, target.groupId)
@@ -670,34 +739,34 @@ export class RightSidebarRuntime implements RightSidebarService {
     return generation
   }
 
-  async #requestClose(sessionId: RightSidebarSessionId, instance: RuntimeInstance): Promise<boolean> {
-    const pending = this.#closing.get(sessionId)?.get(instance.id)
+  async #requestClose(workspaceId: RightSidebarWorkspaceId, instance: RuntimeInstance): Promise<boolean> {
+    const pending = this.#closing.get(workspaceId)?.get(instance.id)
     if (pending?.instance === instance) return pending.promise
     const promise = Promise.resolve().then(async () => instance.onClose === undefined || await instance.onClose() !== false)
     const operation: ClosingOperation = { instance, promise }
-    let sessionClosing = this.#closing.get(sessionId)
+    let sessionClosing = this.#closing.get(workspaceId)
     if (sessionClosing === undefined) {
       sessionClosing = new Map()
-      this.#closing.set(sessionId, sessionClosing)
+      this.#closing.set(workspaceId, sessionClosing)
     }
     sessionClosing.set(instance.id, operation)
     void promise.finally(() => {
-      const current = this.#closing.get(sessionId)
+      const current = this.#closing.get(workspaceId)
       if (current?.get(instance.id) !== operation) return
       current.delete(instance.id)
-      if (current.size === 0) this.#closing.delete(sessionId)
+      if (current.size === 0) this.#closing.delete(workspaceId)
     }).catch(() => {})
     return promise
   }
 
   #removeInstance(
-    session: SessionRecord,
+    session: WorkspaceRecord,
     group: RightSidebarGroup,
     instance: RuntimeInstance,
     collapse: boolean,
   ): void {
     if (collapse) this.#cancelNavigation(session, group.id)
-    const historyKey = `${this.#sessionKey(session)}\u0000${group.id}`
+    const historyKey = `${this.#workspaceKey(session)}\u0000${group.id}`
     const history = this.#history.get(historyKey)
     if (history !== undefined) {
       const removed = history.entries.slice(0, history.cursor + 1).filter(entry => entry.id === instance.id).length
@@ -720,9 +789,9 @@ export class RightSidebarRuntime implements RightSidebarService {
     }
     this.#write(session, { ...session.snapshot, root, activeGroupId })
     const remaining = findGroup(root, group.id)
-    const sessionId = [...this.#sessions.entries()].find(([, value]) => value === session)?.[0]
-    if (group.activeInstanceId === instance.id && remaining?.activeInstanceId !== undefined && sessionId !== undefined) {
-      this.recordNavigation(sessionId, remaining.activeInstanceId)
+    const workspaceId = [...this.#workspaces.entries()].find(([, value]) => value === session)?.[0]
+    if (group.activeInstanceId === instance.id && remaining?.activeInstanceId !== undefined && workspaceId !== undefined) {
+      this.recordNavigation(workspaceId, remaining.activeInstanceId)
     }
     try { instance.onClosed?.() } catch (error) {
       console.error(`right-sidebar: onClosed notification failed for instance "${instance.id}":`, error)
@@ -730,7 +799,7 @@ export class RightSidebarRuntime implements RightSidebarService {
   }
 
   #replaceInstance(
-    session: SessionRecord,
+    session: WorkspaceRecord,
     group: RightSidebarGroup,
     current: RuntimeInstance,
     replacement: RuntimeInstance,
@@ -743,21 +812,21 @@ export class RightSidebarRuntime implements RightSidebarService {
     this.#write(session, { ...session.snapshot, root })
   }
 
-  #pin(session: SessionRecord, group: RightSidebarGroup, id: string): void {
+  #pin(session: WorkspaceRecord, group: RightSidebarGroup, id: string): void {
     const current = group.instances.find(instance => instance.id === id) as RuntimeInstance
     if (!current.preview) return
     this.#replaceInstance(session, group, current, Object.freeze({ ...current, preview: false }))
   }
 
-  #activate(session: SessionRecord, groupId: string, id: string, record = true): void {
+  #activate(session: WorkspaceRecord, groupId: string, id: string, record = true): void {
     const group = findGroup(session.snapshot.root, groupId)
     if (group === undefined || !group.instances.some(instance => instance.id === id)) {
       this.#throwUnknownInstance('', id)
     }
     if (record) {
-      const sessionId = this.#sessionKey(session) as RightSidebarSessionId
+      const workspaceId = this.#workspaceKey(session) as RightSidebarWorkspaceId
       const instance = group.instances.find(value => value.id === id) as RuntimeInstance
-      this.#beginNavigation(sessionId, groupId, {}).commit(id, { descriptor: instance.restoreDescriptor })
+      this.#beginNavigation(workspaceId, groupId, {}).commit(id, { descriptor: instance.restoreDescriptor })
       return
     }
     if (session.snapshot.activeGroupId === groupId && group.activeInstanceId === id) return
@@ -767,12 +836,12 @@ export class RightSidebarRuntime implements RightSidebarService {
 
   /** Append one distinct committed destination and discard forward history. */
   #recordNavigation(
-    session: SessionRecord,
+    session: WorkspaceRecord,
     group: RightSidebarGroup,
     id: string,
     descriptor: unknown,
   ): void {
-    const key = `${this.#sessionKey(session)}\u0000${group.id}`
+    const key = `${this.#workspaceKey(session)}\u0000${group.id}`
     const history = this.#history.get(key) ?? { entries: [], cursor: -1, busy: false }
     const cloned = cloneDescriptor(descriptor)
     const previous = history.entries[history.cursor]
@@ -785,17 +854,17 @@ export class RightSidebarRuntime implements RightSidebarService {
   }
 
   /** Ask the mounted panel to hand keyboard focus to one group. */
-  #requestFocus(session: SessionRecord, groupId: string, epoch = this.#focusEpoch, hold = false): void {
-    this.#focusRequest = { sessionId: this.#sessionKey(session) as RightSidebarSessionId, groupId, epoch, hold }
+  #requestFocus(session: WorkspaceRecord, groupId: string, epoch = this.#focusEpoch, hold = false): void {
+    this.#focusRequest = { workspaceId: this.#workspaceKey(session) as RightSidebarWorkspaceId, groupId, epoch, hold }
     this.#notifyHistory(session)
   }
 
-  #cancelNavigation(session: SessionRecord, groupId: string): void {
-    this.#navigations.get(`${this.#sessionKey(session)}\u0000${groupId}`)?.abort(new Error('navigation target changed'))
+  #cancelNavigation(session: WorkspaceRecord, groupId: string): void {
+    this.#navigations.get(`${this.#workspaceKey(session)}\u0000${groupId}`)?.abort(new Error('navigation target changed'))
   }
 
-  #moveInstance(sessionId: RightSidebarSessionId, id: string, target: RightSidebarMoveTarget): void {
-    const session = this.#knownSession(sessionId, id)
+  #moveInstance(workspaceId: RightSidebarWorkspaceId, id: string, target: RightSidebarMoveTarget): void {
+    const session = this.#knownWorkspace(workspaceId, id)
     const source = groupContaining(session.snapshot.root, id) as RightSidebarGroup
     this.#cancelNavigation(session, source.id)
     const destination = findGroup(session.snapshot.root, target.groupId)
@@ -845,7 +914,7 @@ export class RightSidebarRuntime implements RightSidebarService {
   }
 
   #updateGroup(
-    session: SessionRecord,
+    session: WorkspaceRecord,
     groupId: string,
     update: (group: RightSidebarGroup) => RightSidebarGroup,
   ): void {
@@ -860,7 +929,7 @@ export class RightSidebarRuntime implements RightSidebarService {
     const live = new Set(this.#ctx.slots.entries('rightbar.view')
       .map(entry => entry.options.id)
       .filter((id): id is string => id !== undefined))
-    for (const session of this.#sessions.values()) {
+    for (const session of this.#workspaces.values()) {
       let root = session.snapshot.root
       for (const group of groupsOf(root)) {
         const instances = group.instances.map(instance => live.has(instance.viewId)
@@ -878,7 +947,7 @@ export class RightSidebarRuntime implements RightSidebarService {
   }
 
   #markViewMissing(viewId: string): void {
-    for (const session of this.#sessions.values()) {
+    for (const session of this.#workspaces.values()) {
       let root = session.snapshot.root
       for (const group of groupsOf(root)) {
         const instances = group.instances.map(instance => instance.viewId === viewId
@@ -898,18 +967,18 @@ export class RightSidebarRuntime implements RightSidebarService {
   }
 
   async #restoreView(viewId: string): Promise<void> {
-    await Promise.all([...this.#sessions.keys()].flatMap(sessionId => {
-      const session = this.#sessions.get(sessionId)
+    await Promise.all([...this.#workspaces.keys()].flatMap(workspaceId => {
+      const session = this.#workspaces.get(workspaceId)
       if (session === undefined) return []
       return groupsOf(session.snapshot.root).flatMap(group => group.instances
         .filter(instance => instance.viewId === viewId && instance.availability !== 'ready')
-        .map(instance => this.#restoreInstance(sessionId, instance.id, false)))
+        .map(instance => this.#restoreInstance(workspaceId, instance.id, false)))
     }))
   }
 
-  async #restoreInstance(sessionId: RightSidebarSessionId, id: string, retry: boolean): Promise<void> {
+  async #restoreInstance(workspaceId: RightSidebarWorkspaceId, id: string, retry: boolean): Promise<void> {
     this.#assertAlive()
-    const session = this.#knownSession(sessionId, id)
+    const session = this.#knownWorkspace(workspaceId, id)
     const group = groupContaining(session.snapshot.root, id) as RightSidebarGroup
     const instance = group.instances.find(current => current.id === id) as RuntimeInstance
     if (instance.availability === 'ready' || (!retry && instance.availability === 'restoring')) return
@@ -924,11 +993,12 @@ export class RightSidebarRuntime implements RightSidebarService {
     this.#replaceInstance(session, group, instance, restoring)
     try {
       const result = await restorer({
-        sessionId,
+        workspaceId,
+        sourceSessionId: instance.sourceSessionId,
         instanceId: instance.id,
         descriptor: instance.restoreDescriptor,
       })
-      if (this.#disposed || this.#restorers.get(instance.viewId) !== restorer) return
+      if (this.#disposed || this.#restorers.get(instance.viewId) !== restorer || !this.#isViewLive(instance.viewId)) return
       const currentGroup = groupContaining(session.snapshot.root, id)
       const current = currentGroup?.instances.find(candidate => candidate.id === id)
       if (currentGroup === undefined || current !== restoring) return
@@ -961,22 +1031,6 @@ export class RightSidebarRuntime implements RightSidebarService {
     }
   }
 
-  #mount(binding: PanelBinding): () => void {
-    this.#assertAlive()
-    const cancel = (): void => {
-      for (const controller of this.#navigations.values()) controller.abort(new Error('sidebar binding changed'))
-      this.#navigations.clear()
-      this.#focusRequest = undefined
-    }
-    cancel()
-    this.#binding = binding
-    return () => {
-      if (this.#binding !== binding) return
-      cancel()
-      this.#binding = undefined
-    }
-  }
-
   #assertBinding(binding: PanelBinding): void {
     this.#assertAlive()
     if (this.#binding !== binding) {
@@ -984,15 +1038,15 @@ export class RightSidebarRuntime implements RightSidebarService {
     }
   }
 
-  #assertMounted(sessionId: RightSidebarSessionId): void {
+  #assertMounted(workspaceId: RightSidebarWorkspaceId): void {
     this.#assertAlive()
     if (this.#binding === undefined) {
       throw new RightSidebarError('not-mounted', 'right-sidebar: no details panel is mounted')
     }
-    if (this.#binding.sessionId !== sessionId) {
+    if (this.#binding.workspaceId !== workspaceId) {
       throw new RightSidebarError(
-        'session-mismatch',
-        `right-sidebar: mounted session "${String(this.#binding.sessionId)}" does not match "${String(sessionId)}"`,
+        'workspace-mismatch',
+        `right-sidebar: mounted workspace "${String(this.#binding.workspaceId)}" does not match "${String(workspaceId)}"`,
       )
     }
   }
@@ -1001,29 +1055,29 @@ export class RightSidebarRuntime implements RightSidebarService {
     if (this.#disposed) throw new RightSidebarError('disposed', 'right-sidebar: client runtime is disposed')
   }
 
-  #knownSession(sessionId: RightSidebarSessionId, instanceId: string): SessionRecord {
-    const session = this.#sessions.get(sessionId)
+  #knownWorkspace(workspaceId: RightSidebarWorkspaceId, instanceId: string): WorkspaceRecord {
+    const session = this.#workspaces.get(workspaceId)
     if (session === undefined || groupContaining(session.snapshot.root, instanceId) === undefined) {
-      this.#throwUnknownInstance(sessionId, instanceId)
+      this.#throwUnknownInstance(workspaceId, instanceId)
     }
     return session
   }
 
-  #throwUnknownInstance(sessionId: RightSidebarSessionId | '', instanceId: string): never {
+  #throwUnknownInstance(workspaceId: RightSidebarWorkspaceId | '', instanceId: string): never {
     throw new RightSidebarError(
       'unknown-instance',
-      `right-sidebar: instance "${instanceId}" is not open for session "${String(sessionId)}"`,
+      `right-sidebar: instance "${instanceId}" is not open for workspace "${String(workspaceId)}"`,
     )
   }
 
-  #session(sessionId: RightSidebarSessionId): SessionRecord {
-    const existing = this.#sessions.get(sessionId)
+  #workspace(workspaceId: RightSidebarWorkspaceId): WorkspaceRecord {
+    const existing = this.#workspaces.get(workspaceId)
     if (existing !== undefined) return existing
-    const restored = this.#persisted[String(sessionId)]
+    const restored = this.#persisted[String(workspaceId)]
     const snapshot = restored === undefined ? this.#newWorkbench() : hydrateWorkbench(restored)
     this.#reserveIdentities(snapshot.root)
     const listeners = new Set<() => void>()
-    const record: SessionRecord = {
+    const record: WorkspaceRecord = {
       snapshot,
       listeners,
       source: {
@@ -1034,7 +1088,8 @@ export class RightSidebarRuntime implements RightSidebarService {
         },
       },
     }
-    this.#sessions.set(sessionId, record)
+    this.#workspaces.set(workspaceId, record)
+    this.#publishInstances()
     for (const viewId of this.#restorers.keys()) void this.#restoreView(viewId)
     return record
   }
@@ -1072,23 +1127,36 @@ export class RightSidebarRuntime implements RightSidebarService {
     visit(root)
   }
 
-  #notifyHistory(session: SessionRecord): void {
+  #notifyHistory(session: WorkspaceRecord): void {
     session.snapshot = Object.freeze({ ...session.snapshot })
     this.#notify(session.listeners)
   }
 
-  #write(session: SessionRecord, snapshot: RightSidebarWorkbench): void {
+  #write(session: WorkspaceRecord, snapshot: RightSidebarWorkbench): void {
     session.snapshot = Object.freeze(snapshot)
-    this.#persisted[this.#sessionKey(session)] = persistWorkbench(snapshot)
+    this.#persisted[this.#workspaceKey(session)] = persistWorkbench(snapshot)
     writePersisted(this.#persisted)
+    this.#publishInstances()
     this.#notify(session.listeners)
   }
 
-  #sessionKey(record: SessionRecord): string {
-    for (const [sessionId, candidate] of this.#sessions) {
-      if (candidate === record) return String(sessionId)
+  #publishInstances(): void {
+    this.#instanceMembership = Object.freeze([...this.#workspaces].flatMap(([workspaceId, workspace]) =>
+      groupsOf(workspace.snapshot.root).flatMap(group => group.instances.map(value => {
+        const instance = value as RuntimeInstance
+        return Object.freeze({ workspaceId, sourceSessionId: instance.sourceSessionId,
+          id: instance.id, viewId: instance.viewId, groupId: group.id,
+          active: group.activeInstanceId === instance.id, descriptor: instance.restoreDescriptor,
+          availability: instance.availability })
+      }))))
+    this.#notify(this.#instanceListeners)
+  }
+
+  #workspaceKey(record: WorkspaceRecord): string {
+    for (const [workspaceId, candidate] of this.#workspaces) {
+      if (candidate === record) return String(workspaceId)
     }
-    throw new Error('right-sidebar: session record is not registered')
+    throw new Error('right-sidebar: workspace record is not registered')
   }
 
   #notify(listeners: ReadonlySet<() => void>): void {
@@ -1121,7 +1189,7 @@ function cloneDescriptor(value: unknown): unknown {
   try {
     const encoded = JSON.stringify(value)
     if (encoded === undefined) throw new Error('not JSON data')
-    return JSON.parse(encoded) as unknown
+    return JSON.parse(encoded)
   } catch {
     throw new RightSidebarError(
       'invalid-restore-descriptor',
@@ -1147,6 +1215,7 @@ function persistWorkbench(workbench: RightSidebarWorkbench): PersistedWorkbench 
         const instance = value as RuntimeInstance
         return {
           id: instance.id,
+          ...(instance.sourceSessionId === undefined ? {} : { sourceSessionId: instance.sourceSessionId }),
           viewId: instance.viewId,
           title: instance.title,
           preview: instance.preview,
@@ -1163,7 +1232,7 @@ function persistWorkbench(workbench: RightSidebarWorkbench): PersistedWorkbench 
   }
 }
 
-function hydrateWorkbench(value: PersistedWorkbench): RightSidebarWorkbench {
+function hydrateWorkbench(value: PersistedWorkbench, legacySessionId?: RightSidebarSessionId): RightSidebarWorkbench {
   const hydrateNode = (node: PersistedNode): RightSidebarLayoutNode => {
     if (node.kind === 'split') {
       return Object.freeze({ ...node, first: hydrateNode(node.first), second: hydrateNode(node.second) })
@@ -1173,7 +1242,7 @@ function hydrateWorkbench(value: PersistedWorkbench): RightSidebarWorkbench {
       activeInstanceId: node.activeInstanceId,
       instances: Object.freeze(node.instances.map(instance => Object.freeze({
         // A restored tab has no feature state yet, so it never carries a stale subject-missing marking.
-        ...instance, resourceMissing: false, availability: 'missing' as const,
+        ...instance, sourceSessionId: instance.sourceSessionId ?? legacySessionId, resourceMissing: false, availability: 'missing' as const,
       }))),
     })
   }
@@ -1185,9 +1254,9 @@ function readPersisted(): Record<string, PersistedWorkbench> {
   try {
     raw = globalThis.localStorage?.getItem(STORAGE_KEY)
     if (raw === null || raw === undefined) return {}
-    const parsed = JSON.parse(raw) as unknown
+    const parsed = JSON.parse(raw)
     if (!isPersistedPayload(parsed)) throw new Error('invalid persisted workbench')
-    return { ...parsed.sessions }
+    return { ...parsed.workspaces }
   } catch (error) {
     if (raw !== null && raw !== undefined) {
       try { globalThis.localStorage?.setItem(INVALID_STORAGE_KEY, raw) } catch {
@@ -1201,7 +1270,7 @@ function readPersisted(): Record<string, PersistedWorkbench> {
 
 function writePersisted(sessions: Readonly<Record<string, PersistedWorkbench>>): void {
   try {
-    const payload: PersistedPayload = { version: 1, sessions }
+    const payload: PersistedPayload = { version: 2, workspaces: sessions }
     globalThis.localStorage?.setItem(STORAGE_KEY, JSON.stringify(payload))
   } catch (error) {
     console.error('right-sidebar: persisted workbench could not be written:', error)
@@ -1209,8 +1278,8 @@ function writePersisted(sessions: Readonly<Record<string, PersistedWorkbench>>):
 }
 
 function isPersistedPayload(value: unknown): value is PersistedPayload {
-  if (!isRecord(value) || value.version !== 1 || !isRecord(value.sessions)) return false
-  return Object.values(value.sessions).every(isPersistedWorkbench)
+  if (!isRecord(value) || value.version !== 2 || !isRecord(value.workspaces)) return false
+  return Object.values(value.workspaces).every(isPersistedWorkbench)
 }
 
 function isPersistedWorkbench(value: unknown): value is PersistedWorkbench {
@@ -1262,6 +1331,7 @@ function isNode(value: unknown): value is PersistedNode {
 function isPersistedInstance(value: unknown): value is PersistedInstance {
   return isRecord(value)
     && typeof value.id === 'string'
+    && (value.sourceSessionId === undefined || typeof value.sourceSessionId === 'string')
     && typeof value.viewId === 'string'
     && typeof value.title === 'string'
     && typeof value.preview === 'boolean'
@@ -1277,4 +1347,17 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function sameDescriptor(left: unknown, right: unknown): boolean {
   return JSON.stringify(left) === JSON.stringify(right)
+}
+
+function readLegacyPersisted(): Record<string, PersistedWorkbench> {
+  try {
+    const raw = localStorage.getItem(LEGACY_STORAGE_KEY)
+    if (raw === null) return {}
+    const value: unknown = JSON.parse(raw)
+    if (!isRecord(value) || value.version !== 1 || !isRecord(value.sessions)) return {}
+    return Object.fromEntries(Object.entries(value.sessions).filter((entry): entry is [string, PersistedWorkbench] => isPersistedWorkbench(entry[1])))
+  } catch (error) {
+    console.error('right-sidebar: legacy layouts are unreadable; originals retained:', error)
+    return {}
+  }
 }

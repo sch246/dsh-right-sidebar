@@ -1,6 +1,6 @@
 /** Grouped workbench chrome, drag docking, resize controls, and active renderers. */
-import { Suspense, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import { Suspense, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import type { PropsLocale, PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots'
 import type {
   PanelInjected,
   RightSidebarDirection,
@@ -23,16 +23,17 @@ type DropPreview =
 
 /** Full composed props for the details-column workbench. */
 export type RightSidebarPanelProps =
-  & PropsRuntime<'details'>
-  & PropsRenderSlots<'rightbar.view'>
-  & InjectFace<PanelInjected>
+  & PropsRenderSlots<'rightbar.view' | 'rightbar.title'>
+  & { face: PanelInjected }
   & PropsLocale<'right-sidebar'>
 
-/** Render the session's sole grouped layout and its feature views. */
+/** Render the workspace's sole grouped layout and its feature views. */
 export function RightSidebarPanel({
   renderSlot,
-  useWorkbench,
-  useLaunchers,
+  face,
+  t,
+}: RightSidebarPanelProps) {
+  const {
   mountWorkbench,
   showLauncher,
   launch,
@@ -49,10 +50,9 @@ export function RightSidebarPanel({
   navigateHistory,
   takeFocusRequest,
   noteInteraction,
-  t,
-}: RightSidebarPanelProps) {
-  const workbench = useWorkbench(snapshot => snapshot)
-  const launchers = useLaunchers(rows => rows)
+  } = face
+  const workbench = useSyncExternalStore(face.hooks.workbench.subscribe, face.hooks.workbench.getSnapshot)
+  const launchers = useSyncExternalStore(face.hooks.launchers.subscribe, face.hooks.launchers.getSnapshot)
   const groups = groupsOf(workbench.root)
   const geometry = useMemo(() => layoutGeometry(workbench.root), [workbench.root])
   const workspaceRef = useRef<HTMLDivElement | null>(null)
@@ -216,6 +216,7 @@ export function RightSidebarPanel({
             insertionIndex={dropPreview?.kind === 'tabs' && dropPreview.target.groupId === group.id
               ? dropPreview.target.index : undefined}
             t={t}
+            renderTitle={instance => renderSlot('rightbar.title', { instanceId: instance.id }, { only: instance.viewId, fallback: instance.title })}
             setTabRef={(id, element) => {
               if (element === null) tabRefs.current.delete(id)
               else tabRefs.current.set(id, element)
@@ -320,6 +321,7 @@ interface GroupPaneProps {
   readonly draggedId?: string
   readonly insertionIndex?: number
   readonly t: RightSidebarPanelProps['t']
+  readonly renderTitle: (instance: RightSidebarInstance) => React.ReactNode
   readonly setTabRef: (id: string, element: HTMLButtonElement | null) => void
   readonly onActivateGroup: () => void
   readonly onShowLauncher: () => void
@@ -548,7 +550,7 @@ function InstanceTab(props: InstanceTabProps) {
           moveFocus(event.key)
         }}
       >
-        {instance.title}
+        {props.renderTitle(instance)}
       </button>
       <button
         type="button"

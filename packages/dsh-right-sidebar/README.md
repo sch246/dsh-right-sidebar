@@ -1,14 +1,14 @@
 # @dsh-external/dsh-right-sidebar
 
-DeepSeek Harness Web 的右栏工作台底座。它复用 Host 的全高 `details` 真列，为每个 session 保存可分栏的标签组、预览生命周期、横向或纵向标签、尺寸偏好和浏览器恢复信息。
+DeepSeek Harness Web 的右栏工作台底座。它复用 Host 的全高 `details` 真列，为每个 workspace 保存可分栏的标签组、预览生命周期、横向或纵向标签、尺寸偏好和浏览器恢复信息。
 
-本包不注册 Files、审阅、终端、浏览器、Git、工具详情或其他业务功能。功能插件拥有启动器、renderer、恢复描述符、关闭决策以及编辑器或选择器状态；右栏 runtime 只拥有布局树和实例归属。布局宽度、显隐与最大化由 Host `ctx.layout` 按 session 保存，切换与刷新恢复目标 session 自己的状态；没有保存记录的 session 默认收起。
+本包不注册 Files、审阅、终端、浏览器、Git、工具详情或其他业务功能。功能插件拥有启动器、renderer、恢复描述符、关闭决策以及编辑器或选择器状态；右栏 runtime 只拥有布局树和实例归属。布局宽度、显隐与最大化由 Host `ctx.layout` 按 workspace 保存，切换与刷新恢复目标 workspace 自己的状态；没有保存记录的 workspace 默认收起。
 
 当前意图、realization 状态和稳定 client API 见 [.intent/state/STATE.md](../../.intent/state/STATE.md)，目标相关布局改动见 [patches/deepseek-harness.patch](patches/deepseek-harness.patch)。源码构建和测试不代表 profile 安装、live browser 验收或 realization activation。
 
 ## 工作台行为
 
-- 每个 session 只有一棵布局树。split 保存横向或纵向比例；leaf group 保存标签顺序、活动实例、标签方向和纵向栏宽。
+- 每个 workspace 只有一棵布局树。split 保存横向或纵向比例；leaf group 保存标签顺序、活动实例、标签方向和纵向栏宽。
 - 每组最多一个斜体 preview。打开下一个 preview 会先等待旧 preview 的关闭决策；veto 取消新打开。双击标签或功能首次编辑时调用 `pinInstance()` 固定 preview。
 - 相对打开由 runtime 集中解析。现有目标按几何距离选择，tree preorder 打破平局；没有目标时才在来源组旁创建 50/50 split。
 - 拖动到内容四边 10% 区域时在内容矩形内预览半区，drop 才创建 split；内容中心 drop 加入目标组。纵向轨道右边的内容左缘仍可向左分栏。整个标签栏（含空白与固定按钮）仅用于组内排序或跨组插入，深色插入线随指针标出前后位置；纵向标签用横线，横向标签用竖线。显式移动会固定 preview，空的非 root 组折叠。
@@ -25,7 +25,7 @@ DeepSeek Harness Web 的右栏工作台底座。它复用 Host 的全高 `detail
 
 ## 稳定 client API
 
-`@dsh-external/dsh-right-sidebar/client` 合并 `ctx.rightSidebar`，并声明 session-scoped `rightbar.view` list slot。renderer owner props 保持 `{ instanceId }`，不包含 Host layout 或 group store。
+`@dsh-external/dsh-right-sidebar/client` 合并 `ctx.rightSidebar`，并声明 root-scoped `rightbar.view` list slot。可选 `rightbar.title` 使用相同 viewId 分派动态标题；缺少贡献时显示保存的 title。`instances` 是 sole tree 派生的只读 membership observable，含 workspace、来源 Session、group、active、descriptor 与 availability，供资源生命周期适配。renderer owner props 保持 `{ instanceId }`，不包含 Host layout 或 group store。
 
 ```ts
 import type { Context } from '@deepseek-ai/cordis'
@@ -33,7 +33,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {
   RightbarViewOwnerProps,
   RightSidebarRestoreContext,
-  RightSidebarSessionId,
+  RightSidebarWorkspaceId,
 } from '@dsh-external/dsh-right-sidebar/client'
 
 export const inject = ['slots', 'rightSidebar']
@@ -46,18 +46,18 @@ export function apply(ctx: Context): void {
   ctx.slots.inject('rightbar.view', () => [
     ctx.slots.register({ name: 'rightbar.view', id: 'editor' }, Editor),
     ctx.rightSidebar.registerRestorer('editor', async ({
-      sessionId,
+      workspaceId,
       instanceId,
       descriptor,
     }: RightSidebarRestoreContext) => {
-      await restoreEditorState(sessionId, instanceId, descriptor)
+      await restoreEditorState(workspaceId, instanceId, descriptor)
     }),
     ctx.rightSidebar.registerLauncher({
       id: 'editor',
       label: 'Editor',
-      async open(sessionId: RightSidebarSessionId, selection?: unknown) {
+      async open(workspaceId: RightSidebarWorkspaceId, selection?: unknown) {
         const documentId = typeof selection === 'string' ? selection : 'untitled'
-        await ctx.rightSidebar.openInstance(sessionId, {
+        await ctx.rightSidebar.openInstance(workspaceId, {
           id: `editor:${documentId}`,
           viewId: 'editor',
           title: documentId,
@@ -69,7 +69,7 @@ export function apply(ctx: Context): void {
 }
 
 declare function restoreEditorState(
-  sessionId: RightSidebarSessionId,
+  workspaceId: RightSidebarWorkspaceId,
   instanceId: string,
   descriptor: unknown,
 ): Promise<void>
@@ -77,7 +77,7 @@ declare function restoreEditorState(
 
 主要操作：
 
-- `openInstance(sessionId, input, { target?, preview? })` 异步返回实际 group id。target 是 `{ groupId }`，或 `{ fromInstanceId, direction }`；direction 为 `center | left | right | up | down`。
+- `openInstance(workspaceId, input, { target?, preview? })` 异步返回实际 group id。target 是 `{ groupId }`，或 `{ fromInstanceId, direction }`；direction 为 `center | left | right | up | down`。
 - `getInstanceGroup()` 返回实例归属；`resolveTarget()` 只查找现有组，不修改布局。
 - `pinInstance()` 固定 preview；`switchInstanceView()` 在相同 id、group 和顺序中切换已注册 renderer。
 - `registerRestorer(viewId, callback)` 为持久化实例恢复 feature state。callback 在 durable-input 边界校验 opaque descriptor，并可返回 runtime-only close callbacks 与同步 `onRestored`。`onRestored` 仅在 exact restoration 提交 ready 后调用，供 feature flush 恢复期间发现的 descriptor，不依赖 timer。
@@ -115,13 +115,13 @@ DSH_CHECKOUT=/absolute/harness DSH_HOME=/absolute/home DSH_PROFILE=web pnpm run 
 
 ## Host 源码补丁
 
-[patches/deepseek-harness.patch](patches/deepseek-harness.patch) 绑定 Harness alpha.2 commit `0a53fb55bea101816fa226bb964ae2bed71c343b`。它增加全局 navbar action seat、blank/new-session details 几何、普通宽度与最大化偏好、保留左栏的最大化布局、header clearance 和全高分隔条；并在 Host store 及 slot store API 增加选定字段持久化，将每个 session 的宽度、显隐和最大化持久保存。旧版全局偏好无法归属具体 session，不会用于初始化所有 session。
+[patches/deepseek-harness.patch](patches/deepseek-harness.patch) 绑定 Harness 0.2.1-alpha.1 commit `5badb15009`。Host 仅拥有 root `details`、全局 navbar seat，以及 workspace visibility、width、maximize；external runtime 独占分组树、实例、导航历史和保留的 React editing surfaces。未选择 external 时，Host 保留原生 sidebar 行为；选择 external 后由组合 profile 的业务桥接提供原生 renderer/metadata，不能同时保留两个 layout writer。安装不会自动禁用原生业务消费者。
 
-Grouped workbench 没有增加 `groupId` owner prop，也没有改变 Host slot catalog。升级 Harness 时，先按 STATE 检查目标差异与消费者，再决定保留、修复或重新生成适配；补丁可应用不等于目标仍满足当前意图。
+旧 Session 布局与草稿不删除。工作台列出 Host workspace registry 可归属的旧布局，用户明确选择后才导入空 workspace；实例 ID 和 descriptor 保留，并将来源 Session 单独写入 `sourceSessionId`。同 workspace 切 Session 不重绑面板；跨 workspace 的迟到导航不得改变新 workspace。`sourceSessionId` 是 feature 的执行上下文，不能由当前 Session 隐式替换。
 
 ## 分组导航
 
-每个组独立维护内存中的后退/前进历史。已提交的标签切换自动记录；功能在异步解析前调用 `beginNavigation()`，将其取消信号贯穿读取，并通过 `navigation.commit(instanceId, destination, apply)` 一次提交准备好的内容、描述符和历史。相同 opening request 对象共享一次导航。`onNavigate(descriptor, navigation)` 通过提供的导航对象回放，拒绝或取消时保留原内容和游标；成功回放不再次压栈。`recordNavigation()` 用于恢复后的初始记录，后台 checkpoint 使用 `updateInstance()`。关闭或移出组的目标被跳过，历史不随刷新持久化。此接口要求 sidebar >=0.0.5 <0.1.0。
+每个组独立维护内存中的后退/前进历史。已提交的标签切换自动记录；功能在异步解析前调用 `beginNavigation()`，将其取消信号贯穿读取，并通过 `navigation.commit(instanceId, destination, apply)` 一次提交准备好的内容、描述符和历史。相同 opening request 对象共享一次导航。`onNavigate(descriptor, navigation)` 通过提供的导航对象回放，拒绝或取消时保留原内容和游标；成功回放不再次压栈。`recordNavigation()` 用于恢复后的初始记录，后台 checkpoint 使用 `updateInstance()`。关闭或移出组的目标被跳过，历史不随刷新持久化。此接口要求 sidebar >=0.1.0 <0.2.0。
 
 标签栏不显示后退/前进按钮；Alt+左/右和鼠标后/前侧键作用于事件所在组，包括历史边界。导航期间用稳定的组容器承接即将离开的内容焦点，保留已进入目标编辑器的焦点。开始后发生任何键盘、指针、焦点或窗口失焦事件，迟到结果都不再转移焦点。普通控件操作、组间及聊天焦点切换不创建历史。
 

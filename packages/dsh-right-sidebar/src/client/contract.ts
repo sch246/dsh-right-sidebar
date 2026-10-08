@@ -1,13 +1,18 @@
 /** Public and renderer-facing contracts of the grouped right-sidebar workbench. */
-import type { HostObservable, SessionIdOf } from '@deepseek-ai/dsh-client-ui-slots'
+import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type { WorkspaceId } from '@deepseek-ai/dsh-api-workspace-controller/client'
 
-/** Session identity accepted by the right-sidebar client service. */
-export type RightSidebarSessionId = SessionIdOf
+/** Host registry workspace identity accepted by the right-sidebar client service. */
+export type RightSidebarWorkspaceId = WorkspaceId
+
+/** Originating Session retained independently by a feature descriptor. */
+export type RightSidebarSessionId = SessionId
 
 /** Stable failure categories raised by right-sidebar operations. */
 export type RightSidebarErrorCode =
   | 'not-mounted'
-  | 'session-mismatch'
+  | 'workspace-mismatch'
   | 'unknown-launcher'
   | 'duplicate-launcher'
   | 'duplicate-restorer'
@@ -40,7 +45,7 @@ export type RightSidebarTarget =
 /** One cancellable navigation, shared by preparation and synchronous destination commit. */
 export interface RightSidebarNavigation {
   readonly signal: AbortSignal
-  /** Whether this request still owns its source group and mounted session. */
+  /** Whether this request still owns its source group and mounted workspace. */
   current(): boolean
   /** Claim a resolved instance without displacing a newer destination request. */
   claim(id: string): boolean
@@ -91,14 +96,16 @@ export interface RightSidebarLauncher {
   id: string
   /** Display label or a callback that resolves it at render time. */
   label: string | (() => string)
-  /** Open feature content for one session. */
-  open: (sessionId: RightSidebarSessionId, selection?: unknown) => void | Promise<void>
+  /** Open feature content for one workspace. */
+  open: (workspaceId: RightSidebarWorkspaceId, selection?: unknown) => void | Promise<void>
 }
 
 /** Values required to open one workbench instance. */
 export interface RightSidebarInstanceInput {
-  /** Stable identity within the session. */
+  /** Stable identity within the workspace. */
   id: string
+  /** Originating Session for feature operations, independent of workspace ownership. */
+  sourceSessionId?: RightSidebarSessionId
   /** Id of a live `rightbar.view` renderer registration. */
   viewId: string
   /** User-facing tab title. */
@@ -143,7 +150,9 @@ export interface RightSidebarInstanceViewUpdate {
 
 /** Feature callback input for a persisted instance. */
 export interface RightSidebarRestoreContext {
-  readonly sessionId: RightSidebarSessionId
+  readonly workspaceId: RightSidebarWorkspaceId
+  /** Originating Session persisted with the instance, including explicit legacy imports. */
+  readonly sourceSessionId?: RightSidebarSessionId
   readonly instanceId: string
   readonly descriptor: unknown
 }
@@ -165,46 +174,66 @@ export type RightSidebarRestorer = (
   context: RightSidebarRestoreContext,
 ) => void | RightSidebarRestoreResult | Promise<void | RightSidebarRestoreResult>
 
-/** Public `ctx.rightSidebar` face for launchers and grouped session instances. */
+/** Read-only membership derived from the sole workspace layout. */
+export interface RightSidebarInstanceMembership {
+  readonly workspaceId: RightSidebarWorkspaceId
+  readonly sourceSessionId?: RightSidebarSessionId
+  readonly id: string
+  readonly viewId: string
+  readonly groupId: string
+  readonly active: boolean
+  readonly descriptor: unknown
+  readonly availability: RightSidebarInstanceAvailability
+}
+
+/** Public `ctx.rightSidebar` face for launchers and grouped workspace instances. */
 export interface RightSidebarService {
+  /** Current Host registry workspace; absence forbids attributed mutations. */
+  /** Reference-stable projection invalidated after authoritative instance/layout commits. */
+  readonly instances: HostObservable<readonly RightSidebarInstanceMembership[]>
+  readonly currentWorkspace: HostObservable<RightSidebarWorkspaceId | undefined>
+  /** List attributable saved Session layouts without selecting or deleting them. */
+  listLegacyLayouts(workspaceId: RightSidebarWorkspaceId): readonly RightSidebarSessionId[]
+  /** Import a selected Session layout into an empty workspace; original storage and drafts remain intact. */
+  importLegacyLayout(workspaceId: RightSidebarWorkspaceId, sessionId: RightSidebarSessionId): void
   /** Register one feature launcher and return its idempotent disposer. */
   registerLauncher(launcher: RightSidebarLauncher): () => void
   /** Register one restoration callback for a renderer id. */
   registerRestorer(viewId: string, restore: RightSidebarRestorer): () => void
-  /** Invoke one live launcher for the mounted session. */
-  launch(sessionId: RightSidebarSessionId, launcherId: string, selection?: unknown): Promise<void>
+  /** Invoke one live launcher for the mounted workspace. */
+  launch(workspaceId: RightSidebarWorkspaceId, launcherId: string, selection?: unknown): Promise<void>
   /** Add or activate one instance and return its actual destination group. */
   openInstance(
-    sessionId: RightSidebarSessionId,
+    workspaceId: RightSidebarWorkspaceId,
     instance: RightSidebarInstanceInput,
     options?: RightSidebarOpenOptions,
   ): Promise<string>
   /** Return the group that owns an existing instance. */
-  getInstanceGroup(sessionId: RightSidebarSessionId, id: string): string
+  getInstanceGroup(workspaceId: RightSidebarWorkspaceId, id: string): string
   /** Resolve an existing group without changing layout. */
-  resolveTarget(sessionId: RightSidebarSessionId, target: RightSidebarTarget): string | undefined
+  resolveTarget(workspaceId: RightSidebarWorkspaceId, target: RightSidebarTarget): string | undefined
   /** Activate an existing instance and reveal details. */
-  activateInstance(sessionId: RightSidebarSessionId, id: string): void
+  activateInstance(workspaceId: RightSidebarWorkspaceId, id: string): void
   /** Permanently exempt an instance from preview replacement. */
-  pinInstance(sessionId: RightSidebarSessionId, id: string): void
+  pinInstance(workspaceId: RightSidebarWorkspaceId, id: string): void
   /** Update title or restoration checkpoint without changing group, order or selection. */
-  updateInstance(sessionId: RightSidebarSessionId, id: string, update: RightSidebarInstanceUpdate): void
+  updateInstance(workspaceId: RightSidebarWorkspaceId, id: string, update: RightSidebarInstanceUpdate): void
   /** Replace a renderer without changing instance identity, group or order. */
   switchInstanceView(
-    sessionId: RightSidebarSessionId,
+    workspaceId: RightSidebarWorkspaceId,
     id: string,
     update: RightSidebarInstanceViewUpdate,
   ): void
   /** Ask an instance to close and remove it unless its callback vetoes. */
-  closeInstance(sessionId: RightSidebarSessionId, id: string): Promise<void>
+  closeInstance(workspaceId: RightSidebarWorkspaceId, id: string): Promise<void>
   /** Record the current feature navigation state for an instance. */
-  recordNavigation(sessionId: RightSidebarSessionId, id: string): void
+  recordNavigation(workspaceId: RightSidebarWorkspaceId, id: string): void
   /** Start or reuse an in-flight request before resolving its destination. */
-  beginNavigation(sessionId: RightSidebarSessionId, options?: RightSidebarNavigationOptions): RightSidebarNavigation
+  beginNavigation(workspaceId: RightSidebarWorkspaceId, options?: RightSidebarNavigationOptions): RightSidebarNavigation
   /** Read one group's current in-memory navigation ability without changing it. */
-  getNavigation(sessionId: RightSidebarSessionId, groupId: string): RightSidebarGroupNavigation
+  getNavigation(workspaceId: RightSidebarWorkspaceId, groupId: string): RightSidebarGroupNavigation
   /** Move within the owning group's in-memory navigation history. */
-  navigateHistory(sessionId: RightSidebarSessionId, groupId: string, direction: -1 | 1): Promise<void>
+  navigateHistory(workspaceId: RightSidebarWorkspaceId, groupId: string, direction: -1 | 1): Promise<void>
 }
 
 /** Owner props passed to one static view renderer. */
@@ -219,6 +248,8 @@ export type RightSidebarInstanceAvailability = 'ready' | 'missing' | 'restoring'
 /** Immutable instance fields rendered by the workbench shell. */
 export interface RightSidebarInstance {
   readonly id: string
+  /** Originating Session retained through workspace selection and reload. */
+  readonly sourceSessionId?: RightSidebarSessionId
   readonly viewId: string
   readonly title: string
   readonly preview: boolean
@@ -227,7 +258,7 @@ export interface RightSidebarInstance {
   readonly availability: RightSidebarInstanceAvailability
 }
 
-/** One leaf in the sole session layout tree. */
+/** One leaf in the sole workspace layout tree. */
 export interface RightSidebarGroup {
   readonly kind: 'group'
   readonly id: string
@@ -237,7 +268,7 @@ export interface RightSidebarGroup {
   readonly activeInstanceId: string | undefined
 }
 
-/** One resizable branch in the sole session layout tree. */
+/** One resizable branch in the sole workspace layout tree. */
 export interface RightSidebarSplit {
   readonly kind: 'split'
   readonly id: string
@@ -247,10 +278,10 @@ export interface RightSidebarSplit {
   readonly second: RightSidebarLayoutNode
 }
 
-/** Recursive session layout node. */
+/** Recursive workspace layout node. */
 export type RightSidebarLayoutNode = RightSidebarGroup | RightSidebarSplit
 
-/** Current runtime-owned projection for one session. */
+/** Current runtime-owned projection for one workspace. */
 export interface RightSidebarWorkbench {
   readonly root: RightSidebarLayoutNode
   readonly activeGroupId: string
@@ -273,7 +304,7 @@ export interface RightSidebarMoveTarget {
 /** Injected face of the details-column panel entry. */
 export interface PanelInjected {
   hooks: {
-    /** Runtime-owned workbench state for the renderer-bound session. */
+    /** Runtime-owned workbench state for the renderer-bound workspace. */
     workbench: HostObservable<RightSidebarWorkbench>
     /** Live launcher registration ledger. */
     launchers: HostObservable<readonly RightSidebarLauncherEntry[]>
@@ -331,10 +362,12 @@ declare module '@deepseek-ai/cordis' {
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface SlotMap {
+    /** Optional live title, dispatched by the same viewId as the body renderer. */
+    'rightbar.title': { kind: 'list'; scope: 'root'; owner: RightbarViewOwnerProps }
     /** Static renderer selected by each runtime-owned instance. */
     'rightbar.view': {
       kind: 'list'
-      scope: 'session'
+      scope: 'root'
       owner: RightbarViewOwnerProps
     }
   }

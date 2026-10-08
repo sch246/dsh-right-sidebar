@@ -4,6 +4,11 @@ export const NS = 'right-sidebar'
 
 /** Dictionary key union of this namespace (typed `t` seat at registration). */
 export type RightSidebarKey =
+  | 'workspaceRequired'
+  | 'savedLayouts'
+  | 'importEmptyWorkspace'
+  | 'importLayout'
+  | 'importFailed'
   | 'title'
   | 'openSidebar'
   | 'closeSidebar'
@@ -38,6 +43,11 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
 }
 
 export const zh: Record<RightSidebarKey, string> = {
+  workspaceRequired: '请选择工作区以使用右侧工作台',
+  savedLayouts: '导入已保存的会话布局',
+  importEmptyWorkspace: '选择一个布局导入空工作区。原始布局和草稿会保留。',
+  importLayout: '导入 {sessionId}',
+  importFailed: '无法导入。请先关闭此工作区的实例，再选择保存的布局。',
   back: '后退',
   forward: '前进',
   title: '侧边栏',
@@ -67,6 +77,11 @@ export const zh: Record<RightSidebarKey, string> = {
 }
 
 export const en: Record<RightSidebarKey, string> = {
+  workspaceRequired: 'Select a workspace to use the workbench',
+  savedLayouts: 'Import a saved Session layout',
+  importEmptyWorkspace: 'Choose one layout for an empty workspace. Original layouts and drafts are retained.',
+  importLayout: 'Import {sessionId}',
+  importFailed: 'Import failed. Close this workspace’s instances before choosing a saved layout.',
   back: 'Back',
   forward: 'Forward',
   title: 'Sidebar',

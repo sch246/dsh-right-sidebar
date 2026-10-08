@@ -50,6 +50,9 @@ link_pkg @deepseek-ai/dsh-client-ui-slots packages/client/ui-slots
 link_pkg @deepseek-ai/dsh-client-ui-renderer packages/client/ui-renderer
 link_pkg @deepseek-ai/dsh-client-ui-layout packages/client/ui-layout
 link_pkg @deepseek-ai/dsh-client-locale packages/client/locale
+link_pkg @deepseek-ai/dsh-client-ui-session packages/client/ui-session
+link_pkg @deepseek-ai/dsh-api-workspace-controller packages/api/workspace-controller
+link_pkg @deepseek-ai/dsh-session packages/core/session
 
 STD_SCHEMA=$(find "$CHECKOUT/node_modules/.pnpm" -maxdepth 1 -type d -iname '@standard-schema+spec@*' 2>/dev/null | head -1)
 if [ -n "$STD_SCHEMA" ]; then

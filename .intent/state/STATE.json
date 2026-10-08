@@ -1,7 +1,7 @@
 {
   "$schema": "meta-intent/0.2/state",
   "id": "dsh-right-sidebar",
-  "revision": "0.4.0-draft.18",
+  "revision": "0.4.0-draft.21",
   "status": "draft",
   "document": "STATE.md",
   "logs": [
@@ -56,7 +56,9 @@
     "../logs/2026-09-08-focus-navigation-repair.md",
     "../logs/2026-09-08-group-focus-and-navigation.md",
     "../logs/2026-09-08-unified-navigation-commit.md",
-    "../logs/2026-09-09-workspace-owned-sidebar.md"
+    "../logs/2026-09-09-workspace-owned-sidebar.md",
+    "../logs/2026-09-14-official-sidebar-base.md",
+    "../logs/2026-10-08-workspace-client-reconstruction.md"
   ],
   "protocol": {
     "id": "meta-intent",
@@ -72,16 +74,16 @@
       "kind": "git-repository",
       "uri": "https://github.com/sch246/dsh-right-sidebar.git",
       "revision": "fde7ed0c9b2d981348da2bc8d9c029d1142fa9b0",
-      "scope": "grouped workbench and per-session Host layout patch; managed activation recorded, manual acceptance pending",
+      "scope": "historical grouped workbench and per-session Host layout patch; current STATE supersedes its persistence scope",
       "worktree": "plugin-owned source and reversible Host patch; local deployment evidence is recorded in logs"
     },
     {
       "id": "target.deepseek-harness",
       "kind": "git-repository",
       "uri": "https://github.com/deepseek-ai/deepseek-harness.git",
-      "revision": "0a53fb55bea101816fa226bb964ae2bed71c343b",
-      "scope": "official dsh-v0.1.2-alpha.2 recomposition target",
-      "worktree": "locally installed existing owned patch; unrelated Host changes remain outside this realization"
+      "revision": "c291e7961a515f6d7af9304e7fd1d257929aef26",
+      "scope": "selected recomposition target; its official sidebar is the realization base and this package owns only missing STATE effects",
+      "worktree": "clean detached candidate at /root/worktrees/dsh-harness-current; no accepted realization"
     },
     {
       "id": "protocol.meta-intent",

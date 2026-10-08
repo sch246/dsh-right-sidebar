@@ -44,16 +44,11 @@ PATCH_APPLIED_BY_SETUP=false
 verify_source_markers() {
   local needle='@meta-intent:begin dsh-right-sidebar '
   local paths=(
-    packages/client/store/src/contract.ts
-    packages/client/store/src/index.ts
-    packages/client/ui-conversation/src/client/skeleton/ConversationRoot.module.css
     packages/client/ui-layout/src/client/AppFrame.module.css
     packages/client/ui-layout/src/client/AppFrame.tsx
-    packages/client/ui-layout/src/client/columns.ts
     packages/client/ui-layout/src/client/index.ts
     packages/client/ui-layout/src/client/service.ts
     packages/client/ui-layout/src/client/stores.ts
-    packages/client/ui-slots/src/store.ts
   )
   for path in "${paths[@]}"; do
     if ! grep -Fq "$needle" "$CHECKOUT/$path"; then
@@ -69,20 +64,8 @@ regenerate_shared_catalogs() {
 }
 
 rebuild_modified_host() {
-  echo "rebuilding modified Host libraries and Web frontend..."
-  (cd "$CHECKOUT" && node "$CHECKOUT/node_modules/typescript/bin/tsc" -b \
-    packages/client/store/tsconfig.json \
-    packages/client/ui-slots/tsconfig.json \
-    packages/client/ui-layout/tsconfig.json \
-    packages/client/ui-conversation/tsconfig.json \
-    packages/client/web/tsconfig.json)
-  (cd "$CHECKOUT/packages/client/store" && node "$CHECKOUT/node_modules/tsdown/dist/run.mjs" --config tsdown.config.ts)
-  (cd "$CHECKOUT/packages/client/ui-slots" && node "$CHECKOUT/node_modules/tsdown/dist/run.mjs" --config tsdown.config.ts)
-  (cd "$CHECKOUT/packages/client/ui-layout" && node "$CHECKOUT/node_modules/tsdown/dist/run.mjs" --config tsdown.config.ts)
-  (cd "$CHECKOUT/packages/client/ui-conversation" && node "$CHECKOUT/node_modules/tsdown/dist/run.mjs" --config tsdown.config.ts)
-  (cd "$CHECKOUT/packages/client/ui-primitives" && node "$CHECKOUT/node_modules/tsdown/dist/run.mjs" --config tsdown.config.ts)
-  (cd "$CHECKOUT/packages/client/web" && node "$CHECKOUT/node_modules/tsdown/dist/run.mjs" --config tsdown.config.ts)
-  (cd "$CHECKOUT/apps/web" && node node_modules/vite/bin/vite.js build)
+  echo "rebuilding target Host artifacts from current source..."
+  (cd "$CHECKOUT" && pnpm run build)
 }
 
 if [ "$MODE" = "--check" ]; then
@@ -124,7 +107,7 @@ regenerate_shared_catalogs
   echo "patch_applied_by_setup=$PATCH_APPLIED_BY_SETUP"
   echo "host_head=$(git -C "$CHECKOUT" rev-parse HEAD)"
   echo "marker_schema=meta-intent-source-region/0.1"
-  echo "regions=client.store.partial-persistence,shell.navbar.action,shell.navbar.clearance,shell.details.session-preferences,shell.details.divider,shell.details.maximized-layout,shell.details.unbounded-normal-width"
+  echo "regions=shell.navbar.action,shell.navbar.clearance,shell.details.workspace-preferences,shell.details.divider,shell.details.maximized-layout,shell.details.unbounded-normal-width"
   echo "generated_catalogs=packages/extensions/cordis-client-runner/src/client/slot-catalog.ts,packages/extensions/cordis-client-runner/src/client/api-catalog.ts"
 } > "$STATE_FILE"
 

@@ -45,20 +45,8 @@ regenerate_shared_catalogs() {
 }
 
 rebuild_modified_host() {
-  echo "rebuilding modified Host libraries and Web frontend..."
-  (cd "$CHECKOUT" && node "$CHECKOUT/node_modules/typescript/bin/tsc" -b \
-    packages/client/store/tsconfig.json \
-    packages/client/ui-slots/tsconfig.json \
-    packages/client/ui-layout/tsconfig.json \
-    packages/client/ui-conversation/tsconfig.json \
-    packages/client/web/tsconfig.json)
-  (cd "$CHECKOUT/packages/client/store" && node "$CHECKOUT/node_modules/tsdown/dist/run.mjs" --config tsdown.config.ts)
-  (cd "$CHECKOUT/packages/client/ui-slots" && node "$CHECKOUT/node_modules/tsdown/dist/run.mjs" --config tsdown.config.ts)
-  (cd "$CHECKOUT/packages/client/ui-layout" && node "$CHECKOUT/node_modules/tsdown/dist/run.mjs" --config tsdown.config.ts)
-  (cd "$CHECKOUT/packages/client/ui-conversation" && node "$CHECKOUT/node_modules/tsdown/dist/run.mjs" --config tsdown.config.ts)
-  (cd "$CHECKOUT/packages/client/ui-primitives" && node "$CHECKOUT/node_modules/tsdown/dist/run.mjs" --config tsdown.config.ts)
-  (cd "$CHECKOUT/packages/client/web" && node "$CHECKOUT/node_modules/tsdown/dist/run.mjs" --config tsdown.config.ts)
-  (cd "$CHECKOUT/apps/web" && node node_modules/vite/bin/vite.js build)
+  echo "rebuilding target Host artifacts from current source..."
+  (cd "$CHECKOUT" && pnpm run build)
 }
 
 if [ "$MODE" = "--check" ]; then

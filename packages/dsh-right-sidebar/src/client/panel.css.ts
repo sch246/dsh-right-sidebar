@@ -1,5 +1,8 @@
 /** Namespaced workbench styles installed and removed with the client plugin. */
 export const PANEL_CSS = `
+.dsh-rightbar-workspace-view{height:100%;min-height:0;display:flex;flex-direction:column;}
+.dsh-rightbar-workspace-view[hidden]{display:none;}
+.dsh-rightbar-import{flex:none;max-height:30%;overflow:auto;font-size:12px;padding:4px;}
 .dsh-rightbar-root{position:relative;container-type:inline-size;display:flex;flex-direction:column;height:100%;min-width:0;overflow:hidden;background:var(--dsw-alias-bg-base,transparent);}
 .dsh-rightbar-root button:focus-visible,.dsh-rightbar-root [role='separator']:focus-visible,.dsh-rightbar-toggle:focus-visible{outline:2px solid var(--dsw-alias-brand-primary,currentColor);outline-offset:1px;}
 .dsh-rightbar-launcher-toggle,.dsh-rightbar-orientation{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--dsw-alias-text-secondary,inherit);cursor:pointer;flex:none;}

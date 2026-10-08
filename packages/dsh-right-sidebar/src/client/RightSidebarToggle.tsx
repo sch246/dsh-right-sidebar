@@ -18,13 +18,14 @@ export type RightSidebarToggleProps =
  * @returns One closed-state button or the two open-state controls.
  */
 export function RightSidebarToggle({
+  detailsBound,
   detailsOpen,
   detailsMaximized,
   toggleDetails,
   toggleDetailsMaximized,
   t,
 }: RightSidebarToggleProps) {
-  const sidebarLabel = detailsOpen ? t('closeSidebar') : t('openSidebar')
+  const sidebarLabel = !detailsBound ? t('workspaceRequired') : detailsOpen ? t('closeSidebar') : t('openSidebar')
   const maximizeLabel = detailsMaximized ? t('restoreSidebar') : t('maximizeSidebar')
   return (
     <>
@@ -50,6 +51,7 @@ export function RightSidebarToggle({
         className="dsh-rightbar-toggle"
         aria-label={sidebarLabel}
         title={sidebarLabel}
+        disabled={!detailsBound}
         aria-pressed={detailsOpen}
         data-active={detailsOpen}
         onClick={() => { toggleDetails(detailsOpen) }}

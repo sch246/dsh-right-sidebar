@@ -36,4 +36,4 @@ dsh plugin --profile web add /absolute/plugin-checkout/packages/dsh-right-sideba
 
 安装消费者使用子包路径；通过 `dsh plugin add` 事务更新 profile 依赖、解析路径和 Bundle。公开 `/client` 导出、renderer id 和浏览器存储身份独立于仓库位置。文件接收与遮罩由独立的 dsh-file-drop 插件及其消费者提供；sidebar 只拥有布局与内部 docking，不要求该插件。
 
-浏览器布局键包含固定包名字符串 `@dsh-external/dsh-right-sidebar/workbench/1`，恢复备份键追加 `-invalid-backup`，不会从 checkout 或包目录派生。session 子键来自 sessionId，实例的 viewId 与 restore descriptor 保持原值；Host 的固定键 `dsh.layout.panels.v2` 也不变。同一浏览器 origin 下，纯包路径移动无需迁移或清除布局与草稿。源码身份和证据范围见 [迁移记录](.intent/logs/2026-09-06-workspace-package-layout.md)；live profile 和服务需要独立迁移及验收。
+浏览器工作区布局保存在 `@dsh-external/dsh-right-sidebar/workbench/workspace/2`；Host 显隐、宽度与最大化使用 `dsh.layout.details.workspace.v2.<workspaceId>`。旧 Session 布局 `@dsh-external/dsh-right-sidebar/workbench/1` 保留原值，在工作台提供明确的导入选择。导入仅允许空工作区，保留实例 ID、opaque descriptor 和来源 Session，不合并冲突记录或清除草稿。Harness 0.2.1-alpha.1 原生 Session sidebar 通过组合 profile 的独立业务桥接接入同一 external 树；安装脚本不擅自禁用业务消费者。

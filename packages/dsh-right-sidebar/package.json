@@ -1,7 +1,7 @@
 {
   "name": "@dsh-external/dsh-right-sidebar",
-  "version": "0.0.5",
-  "description": "DSH Web 右侧边栏工作台：全高 details 列、分组标签、停靠预览与浏览器恢复",
+  "version": "0.1.0",
+  "description": "DSH Web \u53f3\u4fa7\u8fb9\u680f\u5de5\u4f5c\u53f0\uff1a\u5168\u9ad8 details \u5217\u3001\u5206\u7ec4\u6807\u7b7e\u3001\u505c\u9760\u9884\u89c8\u4e0e\u6d4f\u89c8\u5668\u6062\u590d",
   "private": true,
   "type": "module",
   "main": "./lib/index.js",
@@ -41,7 +41,9 @@
       "inject": [
         "@deepseek-ai/dsh-client-ui-renderer",
         "@deepseek-ai/dsh-client-ui-layout",
-        "@deepseek-ai/dsh-client-locale"
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-session",
+        "@deepseek-ai/dsh-api-workspace-controller"
       ],
       "platform": "web"
     }
