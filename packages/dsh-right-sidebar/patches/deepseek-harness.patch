@@ -1,12 +1,12 @@
 diff --git a/packages/client/ui-layout/README.i18n.yaml b/packages/client/ui-layout/README.i18n.yaml
-index 6e9ff49084..c8ef07cbaa 100644
+index 6e9ff49084..40e8ddd403 100644
 --- a/packages/client/ui-layout/README.i18n.yaml
 +++ b/packages/client/ui-layout/README.i18n.yaml
 @@ -12,2 +12,2 @@
 -  en: 0315d385c20948ac
 -  zh: b4d31027504adc25
-+  en: efd07ed48598f356
-+  zh: ca9af5a80b3378d9
++  en: fb6691dca1da3f4a
++  zh: 668f68c028230ea9
 @@ -18,2 +18,2 @@
 -  en: cc6e9021ba3001bc
 -  zh: 97444857762b4e8e
@@ -18,29 +18,33 @@ index 6e9ff49084..c8ef07cbaa 100644
 +  en: 35b42675be0682e8
 +  zh: bc27253526977498
 diff --git a/packages/client/ui-layout/README.md b/packages/client/ui-layout/README.md
-index acc75b5302..174ae19a7e 100644
+index acc75b5302..611e060ca2 100644
 --- a/packages/client/ui-layout/README.md
 +++ b/packages/client/ui-layout/README.md
-@@ -12 +12 @@ English | [中文](README.zh.md)
+@@ -12 +12,3 @@ English | [中文](README.zh.md)
 -This package provides the Web GUI's three-column AppFrame, edge-column widths, and `ctx.layout` presentation control. The right column concedes space before the center; its occupant renders fullscreen while the frame retains the wide-screen track underneath. The theme presenter owns color scheme, alias tokens, content font size, and document metadata. Layout state resets on reload.
 +This package provides the Web GUI's three-column AppFrame, edge-column widths, and `ctx.layout` presentation control. The right column concedes space before the center; its occupant renders fullscreen while the frame retains the wide-screen track underneath. The theme presenter owns color scheme, alias tokens, content font size, and document metadata. Workspace workbench geometry survives reload; native panel geometry remains transient.
-@@ -31,0 +32,2 @@ The root slot composes the sidebar, main content, and right column. The sidebar
++
++An attributable predecessor width at `dsh.layout.rightbar-width.v1.<workspaceId>` initializes a workspace only when its new preference is absent; the original bytes remain unchanged. Invalid new preferences remain available for recovery even when live geometry changes.
+@@ -31,0 +34,2 @@ The root slot composes the sidebar, main content, and right column. The sidebar
 +An external workspace workbench occupies the root-scoped `details` slot and supplies controls in `shell.navbar.action`. Its owner selects a Host registry workspace through `selectDetailsWorkspace()`. The frame retains visibility, ordinary width and maximization separately for each workspace in browser storage; selecting the same workspace preserves the mounted panel. A workspace without a saved preference starts closed at 45% of the initial viewport. Ordinary width has no fixed maximum: rendered space is limited by the retained left sidebar and 400px center minimum. Maximization gives the workbench all remaining width, keeps the left sidebar and central subtree mounted, and makes the center inert. Closing retains maximization; reopening recovers it. Unbound opens fail explicitly. `releaseDetails()` returns column authority to the native occupant when the workbench owner unloads.
 +
-@@ -94 +96 @@ These limits define the current layout behavior. They are current package constr
+@@ -94 +98 @@ These limits define the current layout behavior. They are current package constr
 -- **Panel geometry is transient** — reload restores the sidebar default and the right panel hidden; each dragged width is one frame-wide preference, not a per-Session fact.
 +- **Native panel geometry is transient** — reload restores the left sidebar default and native right panel hidden; workbench preferences are workspace-scoped.
 diff --git a/packages/client/ui-layout/README.zh.md b/packages/client/ui-layout/README.zh.md
-index 729155fd2b..13a9c1585c 100644
+index 729155fd2b..434d310a84 100644
 --- a/packages/client/ui-layout/README.zh.md
 +++ b/packages/client/ui-layout/README.zh.md
-@@ -12 +12 @@ kind: "package-reference"
+@@ -12 +12,3 @@ kind: "package-reference"
 -本包提供 Web GUI 的三栏 AppFrame、左右栏宽度与 `ctx.layout` 呈现控制。右栏先让步以保护中栏空间，全屏由占用方呈现，框架保留宽屏底层轨道。主题呈现器负责配色、别名 token、正文字号与 document 元数据；布局状态在刷新后重置。
 +本包提供 Web GUI 的三栏 AppFrame、左右栏宽度与 `ctx.layout` 呈现控制。右栏先让步以保护中栏空间，全屏由占用方呈现，框架保留宽屏底层轨道。主题呈现器负责配色、别名 token、正文字号与 document 元数据；工作区工作台几何在刷新后恢复；原生面板几何仍为瞬时状态。
-@@ -31,0 +32,2 @@ kind: "package-reference"
++
++只有新偏好缺失时，`dsh.layout.rightbar-width.v1.<workspaceId>` 中可明确归属的旧宽度才初始化对应工作区；原始数据保持不变。无效的新偏好在活动布局变化后仍保留，供恢复使用。
+@@ -31,0 +34,2 @@ kind: "package-reference"
 +外部工作区工作台占据 root 作用域的 `details` 槽，并在 `shell.navbar.action` 提供全局控件。占用方通过 `selectDetailsWorkspace()` 选择 Host 注册表中的工作区。框架在浏览器存储中分别保留每个工作区的显隐、普通宽度与最大化偏好；选择同一个工作区保持面板挂载。没有保存偏好的工作区默认关闭，普通宽度为初始视口的 45%。普通宽度没有固定上限，渲染空间由保留的左侧栏与中栏 400px 最小宽度确定。最大化把剩余宽度全部交给工作台，保留左侧栏与中栏子树挂载，并将中栏设为 inert。关闭保留最大化偏好，重新打开恢复该偏好。未绑定工作区时打开会明确失败。占用方卸载时调用 `releaseDetails()`，把列几何职责交还原生占用方。
 +
-@@ -94 +96 @@ Windows Electron 的 `data-windows-titlebar` 标记在所有列上方预留顶
+@@ -94 +98 @@ Windows Electron 的 `data-windows-titlebar` 标记在所有列上方预留顶
 -- **面板几何是瞬时状态**——重新加载会恢复侧栏默认值并隐藏右侧面板；拖动设置的宽度是整个框架共用的一份偏好，而非每个会话各自的属性。
 +- **原生面板几何是瞬时状态**——重新加载会恢复左侧栏默认值并隐藏原生右侧面板；工作台偏好按工作区保存。
 diff --git a/packages/client/ui-layout/package.json b/packages/client/ui-layout/package.json
@@ -240,7 +244,7 @@ index 22dd77a4e6..d54d1fbf20 100644
 +  toggleDetailsMaximized(): void { this.panels.toggleDetailsMaximized() }
 +
 diff --git a/packages/client/ui-layout/src/client/stores.ts b/packages/client/ui-layout/src/client/stores.ts
-index 3a53caf4f1..d0894efe00 100644
+index 3a53caf4f1..47834a2b43 100644
 --- a/packages/client/ui-layout/src/client/stores.ts
 +++ b/packages/client/ui-layout/src/client/stores.ts
 @@ -6 +6,2 @@ import { defineStore, type EngineStoreHandle } from '@deepseek-ai/dsh-client-sto
@@ -284,7 +288,7 @@ index 3a53caf4f1..d0894efe00 100644
 +        d.detailsInfo = { ...d.detailsInfo, preference: { ...d.detailsInfo.preference, width: Math.max(RIGHTBAR_MIN, Math.round(px)) } }
 +        saveDetailsPreference(d.detailsInfo)
 +      },
-@@ -146,0 +181,32 @@ export function createLayoutStore(): EngineStoreHandle<LayoutState, LayoutAction
+@@ -146,0 +181,46 @@ export function createLayoutStore(): EngineStoreHandle<LayoutState, LayoutAction
 +
 +// @meta-intent:begin dsh-right-sidebar shell.details.workspace-preferences
 +const detailsStorage = 'dsh.layout.details.workspace.v2'
@@ -298,11 +302,15 @@ index 3a53caf4f1..d0894efe00 100644
 +  if (workspaceId === undefined) return fallback
 +  try {
 +    const raw = localStorage.getItem(`${detailsStorage}.${workspaceId}`)
-+    if (raw === null) return fallback
++    if (raw === null) {
++      const previous = localStorage.getItem(`dsh.layout.rightbar-width.v1.${workspaceId}`)
++      if (previous === null) return fallback
++      const width: unknown = JSON.parse(previous)
++      return typeof width === 'number' && Number.isSafeInteger(width) && width >= RIGHTBAR_MIN
++        ? { ...fallback, width } : fallback
++    }
 +    const value: unknown = JSON.parse(raw)
-+    if (typeof value !== 'object' || value === null || !('open' in value) || !('width' in value) || !('maximized' in value)
-+      || typeof value.open !== 'boolean' || typeof value.maximized !== 'boolean'
-+      || typeof value.width !== 'number' || !Number.isSafeInteger(value.width) || value.width < RIGHTBAR_MIN) {
++    if (!isDetailsPreference(value)) {
 +      throw new Error('invalid workspace geometry preference')
 +    }
 +    return { open: value.open, width: value.width, maximized: value.maximized }
@@ -312,9 +320,19 @@ index 3a53caf4f1..d0894efe00 100644
 +  }
 +}
 +
++function isDetailsPreference(value: unknown): value is DetailsPreference {
++  return typeof value === 'object' && value !== null && 'open' in value && 'width' in value && 'maximized' in value
++    && typeof value.open === 'boolean' && typeof value.maximized === 'boolean'
++    && typeof value.width === 'number' && Number.isSafeInteger(value.width) && value.width >= RIGHTBAR_MIN
++}
++
 +function saveDetailsPreference(info: DetailsInfo): void {
-+  try { localStorage.setItem(`${detailsStorage}.${info.workspaceId}`, JSON.stringify(info.preference)) }
-+  catch (error) { console.error('Workspace geometry could not be saved:', error) }
++  try {
++    const key = `${detailsStorage}.${info.workspaceId}`
++    const previous = localStorage.getItem(key)
++    if (previous !== null && !isDetailsPreference(JSON.parse(previous))) return
++    localStorage.setItem(key, JSON.stringify(info.preference))
++  } catch (error) { console.error('Workspace geometry could not be saved; existing bytes retained:', error) }
 +}
 +// @meta-intent:end dsh-right-sidebar shell.details.workspace-preferences
 diff --git a/packages/client/ui-layout/tests/app-frame.client.spec.tsx b/packages/client/ui-layout/tests/app-frame.client.spec.tsx
@@ -376,10 +394,10 @@ index f82cec372a..ca5e3bae8c 100644
 +})
 diff --git a/packages/client/ui-layout/tests/details-workspace.client.spec.ts b/packages/client/ui-layout/tests/details-workspace.client.spec.ts
 new file mode 100644
-index 0000000000..f43781322c
+index 0000000000..279235a390
 --- /dev/null
 +++ b/packages/client/ui-layout/tests/details-workspace.client.spec.ts
-@@ -0,0 +1,71 @@
+@@ -0,0 +1,87 @@
 +// @vitest-environment jsdom
 +/** Workspace geometry persistence and unbound attribution. */
 +import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -441,6 +459,21 @@ index 0000000000..f43781322c
 +    expect(instance.getSnapshot().detailsInfo.enabled).toBe(false)
 +  })
 +
++  it('retains an attributable predecessor width while the new preference takes precedence', () => {
++    localStorage.setItem(`dsh.layout.rightbar-width.v1.${a}`, '1200')
++    const instance = createLayoutStore().create()
++    instance.actions.selectDetailsWorkspace(a)
++    expect(instance.getSnapshot().detailsInfo.preference).toEqual({ open: false, width: 1200, maximized: false })
++    instance.actions.openDetails()
++    instance.actions.setDetailsWidth(700)
++    expect(localStorage.getItem(`dsh.layout.rightbar-width.v1.${a}`)).toBe('1200')
++    const reload = createLayoutStore().create()
++    reload.actions.selectDetailsWorkspace(a)
++    expect(reload.getSnapshot().detailsInfo.preference).toEqual({ open: true, width: 700, maximized: false })
++    reload.actions.selectDetailsWorkspace(b)
++    expect(reload.getSnapshot().detailsInfo.preference.width).toBe(864)
++  })
++
 +  it('rejects malformed preferences without overwriting their recovery data', () => {
 +    const original = '{"open":true,"width":-1,"maximized":true}'
 +    localStorage.setItem(`dsh.layout.details.workspace.v2.${a}`, original)
@@ -448,6 +481,7 @@ index 0000000000..f43781322c
 +    const instance = createLayoutStore().create()
 +    instance.actions.selectDetailsWorkspace(a)
 +    expect(instance.getSnapshot().detailsInfo.preference.open).toBe(false)
++    instance.actions.openDetails()
 +    expect(localStorage.getItem(`dsh.layout.details.workspace.v2.${a}`)).toBe(original)
 +  })
 +})
