@@ -1,5 +1,5 @@
 /** Business renderer identities; native sidebar owns every layout and occurrence. */
-import type { SidebarRightContentCheckpoint, SidebarRightLayoutGroupId, SidebarRightTarget, SidebarRightTabDefinition } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
+import type { ISidebarRightClient, SidebarRightContentCheckpoint, SidebarRightLayoutGroupId, SidebarRightTarget, SidebarRightTabDefinition } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 
 /** Feature-owned JSON persisted inside a native tab, without layout or source fields. */
 export type RightSidebarFeatureMetadata = {
@@ -9,10 +9,12 @@ export type RightSidebarFeatureMetadata = {
 }
 
 /** Static native type options; the business view id supplies kind and implementation id. */
-export type RightSidebarViewDefinition = Omit<SidebarRightTabDefinition, 'id' | 'kind'>
+export type RightSidebarViewDefinition = Omit<SidebarRightTabDefinition, 'id' | 'kind' | 'prepared'>
 
 /** Native feature registration; the native sidebar retains every occurrence and layout. */
 export interface RightSidebarFeatures {
+  /** Sole native transaction, history, restoration and occurrence owner. */
+  readonly native: ISidebarRightClient
   /**
    * Register native routing and body/title adapters for a root business renderer.
    * @param viewId - static business renderer and native kind identity.

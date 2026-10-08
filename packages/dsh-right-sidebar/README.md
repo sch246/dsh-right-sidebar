@@ -2,7 +2,7 @@
 
 `0.2.0` 为启用的 DeepSeek Harness 原生侧栏提供工作区分组。原生 provider 是唯一布局、排序、选择、导航历史和 occurrence owner；本包不注册 `details`、全局控件或另一套布局。
 
-当前 browser entry 发布 `ctx.sidebarRightGrouping`、根作用域业务 Factory 和只读恢复枚举。`ctx.rightSidebar.registerView` 已接真实原生 registry 与 keyed body/title slots；事务 facade 待已提交原生接口接线；此阶段不宣称兼容旧 `0.1.x` tree API。旧 tree、store、panel、toggle、ledger 和 Host 补丁已删除，历史源码保留在 Git 与意图归档。
+当前 browser entry 发布 `ctx.sidebarRightGrouping`、根作用域业务 Factory 和只读恢复枚举。`ctx.rightSidebar.registerView` 已接真实原生 registry 与 keyed body/title slots；`ctx.rightSidebar.native` 直接引用已启用的原生公开服务；本包不保留旧 `0.1.x` tree API。旧 tree、store、panel、toggle、ledger 和 Host 补丁已删除，历史源码保留在 Git 与意图归档。
 
 ## Grouping service
 
@@ -45,6 +45,8 @@ ctx.effect(() => ctx.rightSidebar.registerView(
 ))
 ```
 
-`definition` 使用原生 `SidebarRightTabDefinition`，仅 `id` 与 `kind` 由静态 `viewId` 提供；body/title renderer 仍由业务插件登记到 `rightbar.view` / `rightbar.title`。原生 tab metadata 包含 `{instanceId,viewId,restoreDescriptor?}`；原生 tab record 单独拥有 source、group 和 navigation。没有有效业务 metadata 的 occurrence 显示错误，不在 render 中生成身份或借用当前 Session。Guide 默认打开 kind 不提供业务 metadata；业务 launcher 必须显式准备并通过原生事务打开，不能依赖默认 Guide open 来创建业务实例。登记卸载不执行业务 close，不删除原生 occurrence 或草稿。
+`definition` 使用原生 `SidebarRightTabDefinition`，`id` 与 `kind` 由静态 `viewId` 提供，`prepared:true` 由本包固定；body/title renderer 仍由业务插件登记到 `rightbar.view` / `rightbar.title`。原生 tab metadata 包含 `{instanceId,viewId,restoreDescriptor?}`；原生 tab record 单独拥有 source、group 和 navigation。没有有效业务 metadata 的 occurrence 显示错误，不在 render 中生成身份或借用当前 Session。prepared 类型的唯一 Guide entry 仍保留原生 Guide。业务 keyed Guide entry 必须显式准备并通过原生事务打开，不能在 renderer 中生成业务实例。登记卸载不执行业务 close，不删除原生 occurrence 或草稿。
 
 `targetForInstance(instanceId, groupId?)` reads the native committed projection and returns a live native target. A captured group restricts the lookup; ambiguous business identities reject. This method neither opens nor restores tabs and never infers transaction completion. `readFeatureMetadata` validates the saved feature envelope for business-owned cold restoration.
+
+`native.beginSourceNavigation(sourceSessionId, options)` 返回原生 token，`token.open` 与 `token.commit` 返回实际 `opened/vetoed/stale` 结果。业务参与者提供同步且可回滚的 publication；冷恢复通过 `native.registerContentRestorer` 读取本包 `readFeatureMetadata` 解包后的 descriptor。source、target、history、callbacks 和 cancellation 全部由原生 API 负责，本包没有第二份状态。

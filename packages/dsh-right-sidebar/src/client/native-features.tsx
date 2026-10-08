@@ -50,6 +50,9 @@ export class NativeSidebarFeatures implements RightSidebarFeatures {
   /** @param ctx - registration scope with the enabled native registry and slot renderer. */
   constructor(private readonly ctx: Pick<Context, 'sidebarRight' | 'sidebarRightTabs' | 'slots' | 'effect'>) {}
 
+  /** Sole native owner; see RightSidebarFeatures. */
+  get native() { return this.ctx.sidebarRight }
+
   /** Capture committed native identity; see RightSidebarFeatures. */
   targetForInstance(instanceId: string, groupId?: SidebarRightLayoutGroupId): SidebarRightTarget | undefined {
     const matches = this.ctx.sidebarRight.openTabs.getSnapshot().filter(tab => {
@@ -69,7 +72,7 @@ export class NativeSidebarFeatures implements RightSidebarFeatures {
       const releases: (() => void)[] = []
       const release = (): void => { for (const dispose of releases.splice(0).reverse()) dispose() }
       try {
-        releases.push(this.ctx.sidebarRightTabs.register({ ...definition, id: viewId, kind: viewId }))
+        releases.push(this.ctx.sidebarRightTabs.register({ ...definition, id: viewId, kind: viewId, prepared: true }))
         releases.push(this.ctx.slots.inject('sidebar.right.pane.tab', () => this.ctx.slots.register(
           { name: 'sidebar.right.pane.tab', key: viewId }, NativeFeatureBody,
         )))
