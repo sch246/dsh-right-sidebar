@@ -59,7 +59,7 @@ Preserve three independent identities: selected Session, native layout group and
 
 Feature identity, descriptors and drafts remain feature-owned. Prepared feature state applies at the native validated commit point after readiness and asynchronous close guards, together with the native layout/history commit. No facade-owned navigation history or inventory inference may substitute for the actual settled result. Native occurrence removal notifies `onClosed` once; unload, unadopt, cancellation, stale completion and veto do not delete feature drafts.
 
-Old complex trees, native Session v1 records and UUID layouts remain unchanged. Explicit recovery reopens selected feature descriptors under new native identities and reads original feature draft keys; it does not import, merge or overwrite old layout geometry. The native two-horizontal-pane limit is not expanded by this grouping provider.
+Old complex trees, native Session v1 records and UUID layouts remain unchanged. Read-only `readLegacyFeatureRecovery(storage)` lists selected feature descriptors, original locations and source attribution without importing geometry. Workspace records without a source remain explicitly unattributed; reopening requires a specific user-selected or feature-validated source and preserves the original draft. Business recovery reopens selected feature descriptors under new native identities and reads original feature draft keys; it does not import, merge or overwrite old layout geometry. The native two-horizontal-pane limit is not expanded by this grouping provider.
 
 ## Installation, maintenance and removal
 

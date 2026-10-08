@@ -1,7 +1,7 @@
 {
   "$schema": "meta-intent/0.2/state",
   "id": "dsh-right-sidebar",
-  "revision": "0.4.0-draft.22",
+  "revision": "0.4.0-draft.23",
   "status": "draft",
   "document": "STATE.md",
   "logs": [
@@ -58,7 +58,8 @@
     "../logs/2026-09-08-unified-navigation-commit.md",
     "../logs/2026-09-09-workspace-owned-sidebar.md",
     "../logs/2026-10-08-workspace-client-reconstruction.md",
-    "../logs/2026-10-08-native-grouping-provider.md"
+    "../logs/2026-10-08-native-grouping-provider.md",
+    "../logs/2026-10-08-native-feature-retirement.md"
   ],
   "protocol": {
     "id": "meta-intent",
