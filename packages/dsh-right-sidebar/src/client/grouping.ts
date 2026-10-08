@@ -99,26 +99,22 @@ export class WorkspaceSidebarGrouping implements SidebarRightGrouping {
     const workspace = this.workspaces.list.getSnapshot()
     const session = this.sessions.list.getSnapshot()
     if (workspace.state === 'error') throw new WorkspaceGroupingError('registry-unavailable', 'Workspace registry is unavailable', workspace.error)
-    if (workspace.phase !== 'ready') return undefined
+    if (workspace.phase !== 'ready' || session.phase !== 'ready') return undefined
     const visited = new Set<SessionId>()
     let current: SessionId | undefined = sourceSessionId
     while (current !== undefined) {
       if (visited.has(current)) throw new WorkspaceGroupingError('ancestry-cycle', `Session ancestry cycle at ${current}`)
       visited.add(current)
       const row: SessionSummary | undefined = session.byId[current]
-      if (session.phase === 'ready' && row === undefined) {
+      if (row === undefined) {
         throw new WorkspaceGroupingError(current === sourceSessionId ? 'unknown-source' : 'unknown-ancestor', `Session ${current} is absent from the ready catalog`)
       }
       const ancestor = current
       const memberships = workspace.items.filter(item => item.sessionIds.includes(ancestor))
       if (memberships.length > 1) throw new WorkspaceGroupingError('ambiguous-membership', `Session ${current} belongs to multiple Workspace rows`)
       if (memberships.length === 1) return { status: 'workspace', workspaceId: memberships[0]!.workspaceId }
-      if (row === undefined) {
-        return undefined
-      }
       current = row.parentId
     }
-    if (session.phase !== 'ready') return undefined
     return { status: 'none' }
   }
 }

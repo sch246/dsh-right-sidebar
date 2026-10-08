@@ -54,12 +54,28 @@ describe('native workspace grouping provider', () => {
     f.owner.dispose()
   })
 
-  it('resolves validated direct membership before the Session baseline arrives', async () => {
+  it('waits for the Session baseline even when workspace membership names the source', async () => {
     const f = fixture()
     f.readyWorkspaces([workspace(a, [child])])
-    await expect(f.owner.resolve(child, { signal: f.signal })).resolves.toEqual({ status: 'workspace', workspaceId: a })
+    const pending = f.owner.resolve(child, { signal: f.signal })
+    let settled = false
+    void pending.then(() => { settled = true })
+    await Promise.resolve()
+    expect(settled).toBe(false)
+    f.readySessions()
+    await expect(pending).resolves.toEqual({ status: 'workspace', workspaceId: a })
     f.readySessions([summary(root)])
     await expect(f.owner.resolve(child, { signal: f.signal })).rejects.toMatchObject({ code: 'unknown-source' })
+    f.owner.dispose()
+  })
+
+  it('rejects a pending membership resolution when the ready Session catalog lacks its source', async () => {
+    const f = fixture()
+    f.readyWorkspaces([workspace(a, [child])])
+    const pending = f.owner.resolve(child, { signal: f.signal })
+    const rejection = expect(pending).rejects.toMatchObject({ code: 'unknown-source' })
+    f.readySessions([summary(root)])
+    await rejection
     f.owner.dispose()
   })
 
