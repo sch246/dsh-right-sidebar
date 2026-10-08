@@ -1,5 +1,5 @@
 /** Business renderer identities; native sidebar owns every layout and occurrence. */
-import type { SidebarRightContentCheckpoint, SidebarRightTabDefinition } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
+import type { SidebarRightContentCheckpoint, SidebarRightLayoutGroupId, SidebarRightTarget, SidebarRightTabDefinition } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 
 /** Feature-owned JSON persisted inside a native tab, without layout or source fields. */
 export type RightSidebarFeatureMetadata = {
@@ -20,6 +20,13 @@ export interface RightSidebarFeatures {
    * @returns disposer; unloading never removes native tabs or business drafts.
    */
   registerView(viewId: string, definition: RightSidebarViewDefinition): () => void
+  /**
+   * Capture a feature's committed native occurrence without a second identity inventory.
+   * @param instanceId - business identity stored in native metadata.
+   * @param groupId - captured native group when a command is restricted to that group.
+   * @returns live native target, or absence; ambiguous feature identities reject.
+   */
+  targetForInstance(instanceId: string, groupId?: SidebarRightLayoutGroupId): SidebarRightTarget | undefined
 }
 
 declare module '@deepseek-ai/cordis' {

@@ -1,7 +1,7 @@
 /** Static native kind and content slots over the business renderer Factory. */
 import type { Context } from '@deepseek-ai/cordis'
 import type { PropsRenderFactories, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
-import type { SidebarRightContentCheckpoint } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
+import type { SidebarRightContentCheckpoint, SidebarRightLayoutGroupId, SidebarRightTarget } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type { RightSidebarFeatures, RightSidebarFeatureMetadata, RightSidebarViewDefinition } from './contract.ts'
 import type {} from './feature-factory.ts'
 
@@ -48,7 +48,20 @@ export function NativeFeatureTitle({ useTabInfo, renderFactorySlot }: PropsRunti
 /** Native registries own routing and rendering; this face keeps no occurrence inventory. */
 export class NativeSidebarFeatures implements RightSidebarFeatures {
   /** @param ctx - registration scope with the enabled native registry and slot renderer. */
-  constructor(private readonly ctx: Pick<Context, 'sidebarRightTabs' | 'slots' | 'effect'>) {}
+  constructor(private readonly ctx: Pick<Context, 'sidebarRight' | 'sidebarRightTabs' | 'slots' | 'effect'>) {}
+
+  /** Capture committed native identity; see RightSidebarFeatures. */
+  targetForInstance(instanceId: string, groupId?: SidebarRightLayoutGroupId): SidebarRightTarget | undefined {
+    const matches = this.ctx.sidebarRight.openTabs.getSnapshot().filter(tab => {
+      const metadata = tab.metadata
+      return (groupId === undefined || tab.groupId === groupId)
+        && typeof metadata === 'object' && metadata !== null && !Array.isArray(metadata)
+        && metadata.instanceId === instanceId && metadata.viewId === tab.kind
+    })
+    if (matches.length > 1) throw new Error(`rightSidebar: business instance "${instanceId}" belongs to multiple native records`)
+    const tab = matches[0]
+    return tab?.groupId === undefined ? undefined : this.ctx.sidebarRight.targetForTab(tab.groupId, tab.tabId)
+  }
 
   /** Register static routing and content adapters; see RightSidebarFeatures. */
   registerView(viewId: string, definition: RightSidebarViewDefinition): () => void {

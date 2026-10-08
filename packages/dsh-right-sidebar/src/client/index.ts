@@ -10,6 +10,7 @@ import { NativeSidebarFeatures } from './native-features.tsx'
 export { WorkspaceSidebarGrouping, WorkspaceGroupingError } from './grouping.ts'
 export type { WorkspaceGroupingErrorCode } from './grouping.ts'
 export { readLegacyFeatureRecovery } from './legacy-recovery.ts'
+export { readFeatureMetadata } from './native-features.tsx'
 export type { LegacyFeatureLocation, LegacyFeatureRecoveryEntry, LegacyFeatureRecoveryIssue, LegacyFeatureRecoveryScan } from './legacy-recovery.ts'
 export type { RightbarViewOwnerProps, RightSidebarFeatures, RightSidebarFeatureMetadata, RightSidebarViewDefinition } from './contract.ts'
 
@@ -25,7 +26,7 @@ export function apply(ctx: Context): void {
   const release = ctx.reflect.provide('sidebarRightGrouping', grouping)
   ctx.effect(() => () => { grouping.dispose(); void release() }, 'right-sidebar: workspace grouping')
   ctx.effect(() => registerFeatureFactory(ctx.slots), 'right-sidebar: business renderer factory')
-  ctx.inject(['sidebarRightTabs'], scope => {
+  ctx.inject(['sidebarRight', 'sidebarRightTabs'], scope => {
     const features = new NativeSidebarFeatures(scope)
     const releaseFeatures = scope.reflect.provide('rightSidebar', features)
     scope.effect(() => () => { void releaseFeatures() }, 'right-sidebar: native feature registrations')

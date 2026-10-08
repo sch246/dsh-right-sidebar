@@ -46,3 +46,5 @@ ctx.effect(() => ctx.rightSidebar.registerView(
 ```
 
 `definition` 使用原生 `SidebarRightTabDefinition`，仅 `id` 与 `kind` 由静态 `viewId` 提供；body/title renderer 仍由业务插件登记到 `rightbar.view` / `rightbar.title`。原生 tab metadata 包含 `{instanceId,viewId,restoreDescriptor?}`；原生 tab record 单独拥有 source、group 和 navigation。没有有效业务 metadata 的 occurrence 显示错误，不在 render 中生成身份或借用当前 Session。Guide 默认打开 kind 不提供业务 metadata；业务 launcher 必须显式准备并通过原生事务打开，不能依赖默认 Guide open 来创建业务实例。登记卸载不执行业务 close，不删除原生 occurrence 或草稿。
+
+`targetForInstance(instanceId, groupId?)` reads the native committed projection and returns a live native target. A captured group restricts the lookup; ambiguous business identities reject. This method neither opens nor restores tabs and never infers transaction completion. `readFeatureMetadata` validates the saved feature envelope for business-owned cold restoration.
