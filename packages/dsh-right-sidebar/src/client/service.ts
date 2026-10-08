@@ -78,6 +78,11 @@ interface ClosingOperation {
   readonly promise: Promise<boolean>
 }
 
+interface PreparedOpen {
+  readonly root: RightSidebarLayoutNode
+  readonly removed: readonly { group: RightSidebarGroup; instance: RuntimeInstance }[]
+}
+
 interface PersistedInstance {
   readonly id: string
   readonly sourceSessionId?: RightSidebarSessionId
@@ -150,6 +155,7 @@ export class RightSidebarRuntime implements RightSidebarService {
   readonly #history = new Map<string, GroupHistory>()
   readonly #navigations = new Map<string, AbortController>()
   readonly #requests = new WeakMap<object, RightSidebarNavigation>()
+  readonly #preparedCommits = new WeakMap<RightSidebarNavigation, (id: string, destination: RightSidebarNavigationCommit, prepared: PreparedOpen) => boolean>()
   readonly #navigationOrder = new WeakMap<AbortController, number>()
   #nextNavigation = 0
   #focusEpoch = 0
@@ -274,13 +280,19 @@ export class RightSidebarRuntime implements RightSidebarService {
     const restoreDescriptor = cloneDescriptor(input.restoreDescriptor)
     const session = this.#workspace(workspaceId)
     const existingGroup = groupContaining(session.snapshot.root, input.id)
+    const replacedGroup = options.replaceInstanceId === undefined ? undefined : groupContaining(session.snapshot.root, options.replaceInstanceId)
+    if (options.replaceInstanceId !== undefined && replacedGroup === undefined) this.#throwUnknownInstance(workspaceId, options.replaceInstanceId)
+    const target = options.target ?? (replacedGroup === undefined ? undefined : { groupId: replacedGroup.id })
     const navigation = options.navigation ?? this.beginNavigation(workspaceId, {
-      ...(options.target === undefined ? {} : { target: options.target }),
+      ...(target === undefined ? {} : { target }),
     })
     const assertCurrent = (): void => {
       if (!navigation.current()) throw new RightSidebarError('superseded', 'right-sidebar: navigation was cancelled')
     }
     assertCurrent()
+    if (replacedGroup !== undefined && options.replaceInstanceId !== input.id) {
+      return this.#openReplacing(workspaceId, input, { ...options, target }, restoreDescriptor, navigation, replacedGroup)
+    }
     if (existingGroup !== undefined) {
       this.#advanceOpenGeneration(`${String(workspaceId)}\u0000group:${existingGroup.id}`)
       if (!navigation.commit(input.id, {
@@ -357,6 +369,94 @@ export class RightSidebarRuntime implements RightSidebarService {
     }))
     this.#write(session, { ...session.snapshot, root, activeGroupId: groupId })
     navigation.commit(input.id, { descriptor: restoreDescriptor, title: input.title })
+    return groupId
+  }
+
+  async #openReplacing(
+    workspaceId: RightSidebarWorkspaceId,
+    input: RightSidebarInstanceInput,
+    options: RightSidebarOpenOptions,
+    restoreDescriptor: unknown,
+    navigation: RightSidebarNavigation,
+    oldGroup: RightSidebarGroup,
+  ): Promise<string> {
+    const session = this.#workspace(workspaceId)
+    const old = oldGroup.instances.find(instance => instance.id === options.replaceInstanceId) as RuntimeInstance
+    const commit = this.#preparedCommits.get(navigation)
+    if (commit === undefined) throw new RightSidebarError('superseded', 'right-sidebar: navigation belongs to another provider')
+    const existing = groupContaining(session.snapshot.root, input.id)
+    const targetGroup = existing ?? this.#resolveOpenGroup(session, options.target)
+    const operationKey = `${String(workspaceId)}\u0000${targetGroup === undefined
+      ? targetKey(options.target, session.snapshot.activeGroupId) : `group:${targetGroup.id}`}`
+    const generation = this.#advanceOpenGeneration(operationKey)
+    const occurrenceKey = `${String(workspaceId)}\u0000instance:${old.id}`
+    const occurrenceGeneration = this.#advanceOpenGeneration(occurrenceKey)
+    const removed = [{ group: oldGroup, instance: old }]
+    const preview = options.preview === true && existing === undefined
+      ? targetGroup?.instances.find(instance => instance.preview && instance !== old) as RuntimeInstance | undefined : undefined
+    if (preview !== undefined && targetGroup !== undefined) removed.push({ group: targetGroup, instance: preview })
+    const assertCurrent = (): void => {
+      this.#assertOpenCurrent(operationKey, generation)
+      this.#assertOpenCurrent(occurrenceKey, occurrenceGeneration)
+      if (!navigation.current() || removed.some(({ group, instance }) => {
+        const current = groupContaining(session.snapshot.root, instance.id)
+        return current?.id !== group.id || !current.instances.includes(instance)
+      }) || (targetGroup !== undefined && findGroup(session.snapshot.root, targetGroup.id) === undefined)
+        || (existing !== undefined && groupContaining(session.snapshot.root, input.id)?.id !== existing.id)) {
+        throw new RightSidebarError('superseded', 'right-sidebar: replacement occurrence or destination changed')
+      }
+      this.#assertView(input.viewId)
+    }
+    for (const { instance } of removed) {
+      const accepted = await this.#requestClose(workspaceId, instance)
+      assertCurrent()
+      if (!accepted) throw new RightSidebarError(instance === old ? 'close-vetoed' : 'preview-vetoed',
+        `right-sidebar: instance "${instance.id}" vetoed replacement`)
+    }
+    assertCurrent()
+    let root = session.snapshot.root
+    let groupId = targetGroup?.id
+    if (groupId === undefined) {
+      const relative = options.target
+      if (relative === undefined || 'groupId' in relative || relative.direction === 'center') {
+        throw new RightSidebarError('unknown-group', 'right-sidebar: replacement target is unavailable')
+      }
+      const source = groupContaining(root, relative.fromInstanceId)
+      if (source === undefined) this.#throwUnknownInstance(workspaceId, relative.fromInstanceId)
+      const created = this.#newGroup(session.snapshot.defaultTabOrientation)
+      groupId = created.id
+      root = splitGroup(root, source.id, relative.direction, created, this.#newId('split'))
+    }
+    for (const { group, instance } of removed) {
+      root = mapGroup(root, group.id, current => {
+        const instances = current.instances.filter(item => item !== instance)
+        const index = current.instances.indexOf(instance)
+        return Object.freeze({ ...current, instances: Object.freeze(instances),
+          activeInstanceId: current.activeInstanceId === instance.id
+            ? instances[index]?.id ?? instances[index - 1]?.id : current.activeInstanceId })
+      })
+    }
+    if (existing === undefined) {
+      const opened: RuntimeInstance = Object.freeze({
+        id: input.id, sourceSessionId: input.sourceSessionId, viewId: input.viewId, title: input.title,
+        preview: options.preview === true, resourceMissing: input.resourceMissing === true,
+        availability: 'ready', restoreDescriptor, onClose: input.onClose, onClosed: input.onClosed, onNavigate: input.onNavigate,
+      })
+      root = mapGroup(root, groupId, group => {
+        const instances = [...group.instances]
+        const index = group.id === oldGroup.id ? oldGroup.instances.indexOf(old) : instances.length
+        instances.splice(Math.min(index, instances.length), 0, opened)
+        return Object.freeze({ ...group, instances: Object.freeze(instances), activeInstanceId: input.id })
+      })
+    }
+    for (const { group } of removed) {
+      if (group.id !== groupId && findGroup(root, group.id)?.instances.length === 0 && groupsOf(root).length > 1) {
+        root = collapseGroup(root, group.id)
+      }
+    }
+    if (!commit(input.id, { descriptor: restoreDescriptor, title: input.title, pin: options.preview !== true }, { root, removed })) {
+      throw new RightSidebarError('superseded', 'right-sidebar: replacement navigation was cancelled')
+    }
     return groupId
   }
 
@@ -452,6 +552,8 @@ export class RightSidebarRuntime implements RightSidebarService {
     const session = this.#knownWorkspace(workspaceId, id)
     const group = groupContaining(session.snapshot.root, id) as RightSidebarGroup
     const instance = group.instances.find(current => current.id === id) as RuntimeInstance
+    this.#cancelNavigation(session, group.id)
+    this.#advanceOpenGeneration(`${String(workspaceId)}\u0000instance:${id}`)
     if (!await this.#requestClose(workspaceId, instance)) return
     const currentGroup = groupContaining(session.snapshot.root, id)
     if (currentGroup === undefined || !currentGroup.instances.includes(instance)) return
@@ -507,9 +609,9 @@ export class RightSidebarRuntime implements RightSidebarService {
     const current = (): boolean => !signal.aborted && !this.#disposed && this.#binding === binding
       && this.#navigations.get(key) === controller && findGroup(session.snapshot.root, groupId) !== undefined
       && (options.sourceInstanceId === undefined || groupContaining(session.snapshot.root, options.sourceInstanceId)?.id === originGroup)
-    const claim = (id: string): boolean => {
+    const claim = (id: string, root = session.snapshot.root): boolean => {
       if (!current()) return false
-      const destination = groupContaining(session.snapshot.root, id)
+      const destination = groupContaining(root, id)
       if (destination === undefined || (replay !== undefined && destination.id !== groupId)) return false
       const destinationKey = `${String(workspaceId)}\u0000${destination.id}`
       const prior = this.#navigations.get(destinationKey)
@@ -522,37 +624,46 @@ export class RightSidebarRuntime implements RightSidebarService {
     }
     this.#requestFocus(session, groupId, epoch, true)
     let committed = false
-    return Object.freeze({
-      signal,
-      current,
-      claim,
-      commit: (id: string, destination: RightSidebarNavigationCommit, apply?: () => void): boolean => {
-        if (committed || !claim(id)) return false
-        const group = groupContaining(session.snapshot.root, id)
-        const instance = group?.instances.find(value => value.id === id) as RuntimeInstance | undefined
-        if (group === undefined || instance?.availability !== 'ready'
-          || (replay !== undefined && (id !== replay.id || group.id !== groupId))) return false
-        const descriptor = cloneDescriptor(destination.descriptor)
-        apply?.()
-        committed = true
-        this.#replaceInstance(session, group, instance, Object.freeze({
-          ...instance,
-          title: destination.title ?? instance.title,
-          resourceMissing: destination.resourceMissing ?? instance.resourceMissing,
-          preview: destination.pin === true ? false : instance.preview,
-          restoreDescriptor: descriptor,
-        }))
-        if (replay === undefined) this.#recordNavigation(session, group, id, descriptor)
-        else {
-          replay.history.entries[replay.index] = { id, descriptor }
-          replay.history.cursor = replay.index
-        }
-        this.#activate(session, group.id, id, false)
-        this.#ctx.layout.openDetails()
-        this.#requestFocus(session, group.id, epoch, false)
-        return true
-      },
+    const commit = (id: string, destination: RightSidebarNavigationCommit, apply?: () => void, prepared?: PreparedOpen): boolean => {
+      const root = prepared?.root ?? session.snapshot.root
+      if (committed || !claim(id, root)) return false
+      const group = groupContaining(root, id)
+      const instance = group?.instances.find(value => value.id === id) as RuntimeInstance | undefined
+      if (group === undefined || instance?.availability !== 'ready'
+        || (replay !== undefined && (id !== replay.id || group.id !== groupId))) return false
+      const descriptor = cloneDescriptor(destination.descriptor)
+      apply?.()
+      committed = true
+      const replacement = Object.freeze({
+        ...instance,
+        title: destination.title ?? instance.title,
+        resourceMissing: destination.resourceMissing ?? instance.resourceMissing,
+        preview: destination.pin === true ? false : instance.preview,
+        restoreDescriptor: descriptor,
+      })
+      for (const removed of prepared?.removed ?? []) this.#forgetHistoryInstance(session, removed.group, removed.instance)
+      const committedRoot = mapGroup(root, group.id, value => Object.freeze({
+        ...value,
+        instances: Object.freeze(value.instances.map(item => item.id === id ? replacement : item)),
+        activeInstanceId: id,
+      }))
+      this.#write(session, { ...session.snapshot, root: committedRoot, activeGroupId: group.id })
+      if (replay === undefined) this.#recordNavigation(session, group, id, descriptor)
+      else {
+        replay.history.entries[replay.index] = { id, descriptor }
+        replay.history.cursor = replay.index
+      }
+      this.#ctx.layout.openDetails()
+      this.#requestFocus(session, group.id, epoch, false)
+      for (const removed of prepared?.removed ?? []) this.#notifyClosed(removed.instance)
+      return true
+    }
+    const navigation: RightSidebarNavigation = Object.freeze({ signal, current,
+      claim: (id: string) => claim(id),
+      commit: (id: string, destination: RightSidebarNavigationCommit, apply?: () => void) => commit(id, destination, apply),
     })
+    this.#preparedCommits.set(navigation, (id, destination, prepared) => commit(id, destination, undefined, prepared))
+    return navigation
   }
 
   /** Read one group's in-memory navigation ability. */
@@ -772,13 +883,8 @@ export class RightSidebarRuntime implements RightSidebarService {
     collapse: boolean,
   ): void {
     if (collapse) this.#cancelNavigation(session, group.id)
+    this.#forgetHistoryInstance(session, group, instance)
     const historyKey = `${this.#workspaceKey(session)}\u0000${group.id}`
-    const history = this.#history.get(historyKey)
-    if (history !== undefined) {
-      const removed = history.entries.slice(0, history.cursor + 1).filter(entry => entry.id === instance.id).length
-      history.entries = history.entries.filter(entry => entry.id !== instance.id)
-      history.cursor = Math.min(history.cursor - removed, history.entries.length - 1)
-    }
     const index = group.instances.indexOf(instance)
     const instances = group.instances.filter(current => current !== instance)
     const activeInstanceId = group.activeInstanceId === instance.id
@@ -799,6 +905,20 @@ export class RightSidebarRuntime implements RightSidebarService {
     if (group.activeInstanceId === instance.id && remaining?.activeInstanceId !== undefined && workspaceId !== undefined) {
       this.recordNavigation(workspaceId, remaining.activeInstanceId)
     }
+    this.#notifyClosed(instance)
+  }
+
+  #forgetHistoryInstance(session: WorkspaceRecord, group: RightSidebarGroup, instance: RuntimeInstance): void {
+    const historyKey = `${this.#workspaceKey(session)}\u0000${group.id}`
+    const history = this.#history.get(historyKey)
+    if (history !== undefined) {
+      const removed = history.entries.slice(0, history.cursor + 1).filter(entry => entry.id === instance.id).length
+      history.entries = history.entries.filter(entry => entry.id !== instance.id)
+      history.cursor = Math.min(history.cursor - removed, history.entries.length - 1)
+    }
+  }
+
+  #notifyClosed(instance: RuntimeInstance): void {
     try { instance.onClosed?.() } catch (error) {
       console.error(`right-sidebar: onClosed notification failed for instance "${instance.id}":`, error)
     }

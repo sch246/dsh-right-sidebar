@@ -77,12 +77,14 @@ declare function restoreEditorState(
 
 主要操作：
 
-- `openInstance(workspaceId, input, { target?, preview? })` 异步返回实际 group id。target 是 `{ groupId }`，或 `{ fromInstanceId, direction }`；direction 为 `center | left | right | up | down`。
+- `openInstance(workspaceId, input, { target?, preview?, replaceInstanceId?, navigation? })` 异步返回实际 group id。target 是 `{ groupId }`，或 `{ fromInstanceId, direction }`；direction 为 `center | left | right | up | down`。
 - `getActiveGroup(workspaceId)` 读取当前绑定 workspace 的活动目的地（包含空 launcher group）；`getInstanceGroup()` 返回实例归属；`resolveTarget()` 只查找现有组，不修改布局。
 - `pinInstance()` 固定 preview；`switchInstanceView()` 在相同 id、group 和顺序中切换已注册 renderer。
 - `registerRestorer(viewId, callback)` 为持久化实例恢复 feature state。callback 在 durable-input 边界校验 opaque descriptor，并可返回 runtime-only close callbacks 与同步 `onRestored`。`onRestored` 仅在 exact restoration 提交 ready 后调用，供 feature flush 恢复期间发现的 descriptor，不依赖 timer。
 - `onClose` 只决定能否关闭；同步 `onClosed` 仅在 sidebar 提交删除该 exact instance 后释放 feature state。veto、stale 或 superseded 操作不会调用它，通知异常不会回滚已提交 layout。
 - `activateInstance()`、`updateInstance()` 和 `closeInstance()` 分别负责激活、标题或 restore descriptor checkpoint 更新和安全关闭。并发关闭共享一次决策；过期完成不能删除 updated、moved、switched、restored 或 reopened instance。
+
+`openInstance(workspaceId, input, { replaceInstanceId, target?, navigation? })` 在关闭决策完成后原子替换捕获的实例。没有 target 时，新 ID 保留旧实例的 group 与标签位置；显式 target 优先。去重到已有目的地也只发布一次布局提交。veto（`close-vetoed`）、回调失败、取消、较新请求、工作区切换，以及旧实例被更新、移动或关闭时，替换不写入旧数据。提交删除后只通知一次 `onClosed`；替换同一 ID 仅激活和更新，不关闭。
 
 `RightSidebarError` 提供稳定 code。预览 veto 是 `preview-vetoed`，较新的打开取代等待中的旧打开是 `superseded`，不可序列化 descriptor 是 `invalid-restore-descriptor`。所有输入验证先于 instance、layout 和 Host visibility 写入。
 

@@ -20,6 +20,7 @@ export type RightSidebarErrorCode =
   | 'unknown-instance'
   | 'unknown-group'
   | 'preview-vetoed'
+  | 'close-vetoed'
   | 'superseded'
   | 'invalid-restore-descriptor'
   | 'disposed'
@@ -63,6 +64,8 @@ export interface RightSidebarNavigationOptions {
 
 /** Placement and preview intent; callers may share a navigation started before resolution. */
 export interface RightSidebarOpenOptions {
+  /** Atomically replace this captured occurrence after its close decision; omission of target retains its group and strip index. */
+  replaceInstanceId?: string
   target?: RightSidebarTarget
   preview?: boolean
   navigation?: RightSidebarNavigation

@@ -148,3 +148,151 @@ describe('content-provider membership projection', () => {
     expect(seen).toHaveBeenCalled()
   })
 })
+
+/** Replacement commits retain the old occurrence until every close decision succeeds. */
+describe('atomic occurrence replacement', () => {
+  it('replaces at the same strip index with one membership publication and one old close notification', async () => {
+    const { runtime, face } = fixture()
+    const closed = vi.fn()
+    await runtime.openInstance(a, { id: 'before', viewId: 'editor', title: 'Before' })
+    await runtime.openInstance(a, { id: 'old', viewId: 'editor', title: 'Old', onClosed: closed })
+    await runtime.openInstance(a, { id: 'after', viewId: 'editor', title: 'After' })
+    const group = runtime.getInstanceGroup(a, 'old')
+    const seen: string[][] = []
+    runtime.instances.subscribe(() => seen.push(runtime.instances.getSnapshot().map(row => row.id)))
+    const navigation = runtime.beginNavigation(a, { sourceInstanceId: 'old' })
+    face().noteInteraction()
+    await expect(runtime.openInstance(a, { id: 'new', viewId: 'editor', title: 'New', restoreDescriptor: { draft: 'new' } }, { replaceInstanceId: 'old', navigation })).resolves.toBe(group)
+    expect(seen).toEqual([['before', 'new', 'after']])
+    expect(face().takeFocusRequest()).toBeUndefined()
+    expect(closed).toHaveBeenCalledOnce()
+    expect(runtime.instances.getSnapshot().find(row => row.id === 'new')).toMatchObject({ active: true, descriptor: { draft: 'new' } })
+    expect(localStorage.getItem('@dsh-external/dsh-right-sidebar/workbench/workspace/2')).not.toContain('"id":"old"')
+    runtime.selectWorkspace(b)
+    runtime.selectWorkspace(a)
+    expect(runtime.instances.getSnapshot().map(row => row.id)).toEqual(['before', 'new', 'after'])
+  })
+
+  it.each(['veto', 'error', 'abort', 'supersede', 'workspace', 'move', 'changed', 'closed'] as const)('retains a pending old occurrence after %s without committing the replacement', async (change) => {
+    const { runtime, face } = fixture()
+    const decision = deferred<boolean>()
+    const closed = vi.fn()
+    const onClose = vi.fn(() => change === 'error' ? Promise.reject(new Error('close failed')) : decision.promise)
+    await runtime.openInstance(a, { id: 'old', viewId: 'editor', title: 'Old', onClose, onClosed: closed, restoreDescriptor: { draft: 'saved' } })
+    await runtime.openInstance(a, { id: 'other', viewId: 'editor', title: 'Other' })
+    const originalGroup = runtime.getInstanceGroup(a, 'old')
+    const abort = new AbortController()
+    const navigation = runtime.beginNavigation(a, { sourceInstanceId: 'old', signal: abort.signal })
+    const pending = runtime.openInstance(a, { id: 'new', viewId: 'editor', title: 'New' }, { replaceInstanceId: 'old', navigation })
+    const rejected = expect(pending).rejects.toMatchObject(change === 'error' ? { message: 'close failed' } : { code: change === 'veto' ? 'close-vetoed' : 'superseded' })
+    if (change === 'abort') abort.abort()
+    if (change === 'supersede') await runtime.openInstance(a, { id: 'later', viewId: 'editor', title: 'Later' })
+    if (change === 'workspace') runtime.selectWorkspace(b)
+    if (change === 'move') face().moveInstance('old', { groupId: originalGroup, direction: 'right' })
+    if (change === 'changed') runtime.updateInstance(a, 'old', { title: 'Edited', restoreDescriptor: { draft: 'edited' } })
+    let closing: Promise<void> | undefined
+    if (change === 'closed') closing = runtime.closeInstance(a, 'old')
+    decision.resolve(change !== 'veto')
+    await rejected
+    await closing
+    expect(onClose).toHaveBeenCalledOnce()
+    expect(runtime.instances.getSnapshot().some(row => row.id === 'new')).toBe(false)
+    if (change !== 'closed') {
+      expect(runtime.instances.getSnapshot().find(row => row.id === 'old')?.descriptor).toEqual({ draft: change === 'changed' ? 'edited' : 'saved' })
+      expect(closed).not.toHaveBeenCalled()
+    } else expect(closed).toHaveBeenCalledOnce()
+  })
+
+  it('deduplicates an existing destination, removes old atomically and never closes the same id', async () => {
+    const { runtime } = fixture()
+    const closed = vi.fn()
+    const destinationClose = vi.fn(() => false)
+    await runtime.openInstance(a, { id: 'old', viewId: 'editor', title: 'Old', onClosed: closed })
+    await runtime.openInstance(a, { id: 'existing', viewId: 'editor', title: 'Existing', onClose: destinationClose })
+    const seen = vi.fn()
+    runtime.instances.subscribe(seen)
+    await runtime.openInstance(a, { id: 'existing', viewId: 'editor', title: 'Updated', restoreDescriptor: { line: 3 } }, { replaceInstanceId: 'old' })
+    expect(seen).toHaveBeenCalledOnce()
+    expect(runtime.instances.getSnapshot()).toHaveLength(1)
+    expect(runtime.instances.getSnapshot()[0]).toMatchObject({ id: 'existing', active: true, descriptor: { line: 3 } })
+    expect(closed).toHaveBeenCalledOnce()
+    await runtime.openInstance(a, { id: 'existing', viewId: 'editor', title: 'Again' }, { replaceInstanceId: 'existing' })
+    expect(destinationClose).not.toHaveBeenCalled()
+    expect(closed).toHaveBeenCalledOnce()
+  })
+
+  it('honors an explicit different group and collapses the emptied origin in the same publication', async () => {
+    const { runtime } = fixture()
+    await runtime.openInstance(a, { id: 'old', viewId: 'editor', title: 'Old' })
+    const destination = await runtime.openInstance(a, { id: 'other', viewId: 'editor', title: 'Other' }, { target: { fromInstanceId: 'old', direction: 'right' } })
+    const seen = vi.fn()
+    runtime.instances.subscribe(seen)
+    await expect(runtime.openInstance(a, { id: 'new', viewId: 'editor', title: 'New' }, { replaceInstanceId: 'old', target: { groupId: destination } })).resolves.toBe(destination)
+    expect(runtime.instances.getSnapshot().map(row => row.id)).toEqual(['other', 'new'])
+    expect(seen).toHaveBeenCalledOnce()
+    expect(runtime.getActiveGroup(a)).toBe(destination)
+  })
+
+  it('creates an explicit directional destination before removing its source without a transient empty tree', async () => {
+    const { runtime } = fixture()
+    const closed = vi.fn()
+    await runtime.openInstance(a, { id: 'old', viewId: 'editor', title: 'Old', onClosed: closed })
+    const origin = runtime.getInstanceGroup(a, 'old')
+    const seen: string[][] = []
+    runtime.instances.subscribe(() => seen.push(runtime.instances.getSnapshot().map(row => row.id)))
+    const destination = await runtime.openInstance(a, { id: 'new', viewId: 'editor', title: 'New' }, { replaceInstanceId: 'old', target: { fromInstanceId: 'old', direction: 'right' } })
+    expect(destination).not.toBe(origin)
+    expect(seen).toEqual([['new']])
+    expect(closed).toHaveBeenCalledOnce()
+  })
+
+  it('coalesces old close decisions and commits only the latest replacement', async () => {
+    const { runtime } = fixture()
+    const decision = deferred<boolean>()
+    const onClose = vi.fn(() => decision.promise)
+    const onClosed = vi.fn()
+    await runtime.openInstance(a, { id: 'old', viewId: 'editor', title: 'Old', onClose, onClosed })
+    const first = runtime.openInstance(a, { id: 'first', viewId: 'editor', title: 'First' }, { replaceInstanceId: 'old' })
+    const rejected = expect(first).rejects.toMatchObject({ code: 'superseded' })
+    const second = runtime.openInstance(a, { id: 'second', viewId: 'editor', title: 'Second' }, { replaceInstanceId: 'old' })
+    decision.resolve(true)
+    await rejected
+    await second
+    expect(onClose).toHaveBeenCalledOnce()
+    expect(onClosed).toHaveBeenCalledOnce()
+    expect(runtime.instances.getSnapshot().map(row => row.id)).toEqual(['second'])
+  })
+
+  it('cancels a cross-group replacement when old is explicitly closed while sharing its decision', async () => {
+    const { runtime } = fixture()
+    const decision = deferred<boolean>()
+    const onClose = vi.fn(() => decision.promise)
+    const onClosed = vi.fn()
+    await runtime.openInstance(a, { id: 'old', viewId: 'editor', title: 'Old', onClose, onClosed })
+    const groupId = await runtime.openInstance(a, { id: 'other', viewId: 'editor', title: 'Other' }, { target: { fromInstanceId: 'old', direction: 'right' } })
+    const target = { groupId }
+    const navigation = runtime.beginNavigation(a, { sourceInstanceId: 'old', target })
+    const pending = runtime.openInstance(a, { id: 'new', viewId: 'editor', title: 'New' }, { replaceInstanceId: 'old', target, navigation })
+    const rejected = expect(pending).rejects.toMatchObject({ code: 'superseded' })
+    const close = runtime.closeInstance(a, 'old')
+    decision.resolve(true)
+    await rejected
+    await close
+    expect(onClose).toHaveBeenCalledOnce()
+    expect(onClosed).toHaveBeenCalledOnce()
+    expect(runtime.instances.getSnapshot().map(row => row.id)).toEqual(['other'])
+  })
+
+  it('retains both old and preview when the destination preview vetoes after old accepts', async () => {
+    const { runtime } = fixture()
+    const closed = vi.fn()
+    await runtime.openInstance(a, { id: 'old', viewId: 'editor', title: 'Old', onClosed: closed })
+    await runtime.openInstance(a, { id: 'preview', viewId: 'editor', title: 'Preview', onClose: () => false }, { preview: true })
+    const seen = vi.fn()
+    runtime.instances.subscribe(seen)
+    await expect(runtime.openInstance(a, { id: 'new', viewId: 'editor', title: 'New' }, { replaceInstanceId: 'old', preview: true })).rejects.toMatchObject({ code: 'preview-vetoed' })
+    expect(runtime.instances.getSnapshot().map(row => row.id)).toEqual(['old', 'preview'])
+    expect(seen).not.toHaveBeenCalled()
+    expect(closed).not.toHaveBeenCalled()
+  })
+})
