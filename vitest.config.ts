@@ -1,2 +1,10 @@
-/** Mechanical public API checks; fixtures use only browser-local memory and explicit deferred decisions. */
-export default { test: { environment: 'jsdom', include: ['tests/*.spec.ts'], maxWorkers: 1 } }
+/** Source-plane public API checks; registry fixtures use explicit baseline and cancellation signals. */
+import { resolve } from 'node:path'
+
+const checkout = process.env.DSH_CHECKOUT
+if (checkout === undefined) throw new Error('Set DSH_CHECKOUT to the selected Harness source for tests')
+
+export default {
+  resolve: { alias: { '@deepseek-ai/dsh-client-store': resolve(checkout, 'packages/client/store/src/index.ts') } },
+  test: { environment: 'jsdom', include: ['tests/*.spec.ts'], maxWorkers: 1 },
+}

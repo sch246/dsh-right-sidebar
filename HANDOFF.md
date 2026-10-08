@@ -1,3 +1,5 @@
+> Historical implementation evidence. The current 0.2.0 browser entry only provides native workspace grouping; this document does not describe the active entry. See README.md and .intent/state/STATE.md.
+
 # dsh-right-sidebar 源码交接
 
 [.intent/state/STATE.md](.intent/state/STATE.md) 是当前语义权威；[PROPOSAL.md](PROPOSAL.md) 记录实现设计。本文只描述本 checkout 的源码职责和本地验证，不声明 profile 安装、live browser 验收或 realization activation。

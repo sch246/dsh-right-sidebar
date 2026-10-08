@@ -1,39 +1,29 @@
-# dsh-right-sidebar workspace
+# dsh-right-sidebar
+
+DeepSeek Harness 原生右侧栏的工作区分组与功能增强包。原生 `ui-sidebar-right` 保持启用，并拥有唯一布局树、标签排序、选择、导航历史、occurrence 与持久化；本包不创建另一套侧栏。
+
+当前 `0.2.0` browser entry 只提供独立 `sidebarRightGrouping`。它通过公开 Workspace registry 和 Session catalog 解析归属，等待必要基线；child 沿 `SessionSummary.parentId` 查找最近注册祖先，原始 child 仍是业务来源。未知来源、缺失祖先、祖先环、冲突归属和注册表失败均报错。只有确认已知且无工作区的 root Session 返回 `none`，不按 path/cwd 推测。
+
+完整增强还需要原生 workspace 模式与功能适配接口接线；当前 provider 提交不声明这些行为已完成。旧 `legacy-index.ts`、runtime、panel 和补丁暂留作待删除源码证据，不由当前 entry 导出或加载，补丁不随包分发。旧 `0.1.x` 消费者必须适配，不能把旧 tree API 当作 `0.2.0` 的支持范围。
+
+意图与操作地图见 [.intent/state/STATE.md](.intent/state/STATE.md)，独立包说明见 [packages/dsh-right-sidebar/README.md](packages/dsh-right-sidebar/README.md)。原始 browser 布局和 feature drafts 保留；不自动合并、覆盖或导入旧复杂树、UUID 布局。
 
 ## Workspace operations
 
-The root is a development workspace; installable packages live under `packages/`. Run these root entries with prepared repository-local dependencies. `DSH_CHECKOUT` selects compatible Host source/declarations; profile operations also require explicit `DSH_HOME` and `DSH_PROFILE`.
-
-| Root entry | Direct command from this repository | Effect |
-| --- | --- | --- |
-| `build` | `bash scripts/build.sh` | Build owned package artifacts. |
-| `typecheck` | `bash scripts/typecheck.sh` | Check owned Host and Client programs. |
-| `setup` | `bash scripts/setup.sh` | Inspect by default; append `--install` for installation. |
-| `inspect` | `bash scripts/setup.sh --check` | Inspect only. |
-| `remove` | `bash scripts/uninstall.sh` | Inspect by default; append `--remove` for removal. |
-
-Build, typecheck and existing tests call installed Node tools directly; they never install dependencies. Tool versions are TypeScript 5.9.3, tsdown 0.22.14 and Vitest 4.1.8, with pnpm 10.17.1 declared for explicit dependency preparation. Use independent dependency directories when reusing existing package contents. Installation and removal retain the existing `dsh plugin` transactions and never restart services. The `uninstall` alias, where present, has the same inspection default as `remove`.
-
-Each repository and package keeps its own version: compatibility means satisfying declared API ranges, not equal version numbers. Optional cooperation does not make another feature a required dependency. Root and distributed package licenses are MIT, with their copyright notices retained.
-
-本仓库保留独立 Git 与 `.intent/` 意图包，根目录负责 pnpm workspace 和操作脚本。唯一插件包是 [@dsh-external/dsh-right-sidebar](packages/dsh-right-sidebar/README.md)，源码、测试、manifest、Bundle layer、Host patch 与 `lib/` 均归 `packages/dsh-right-sidebar/` 所有。
-
-从根目录构建和验证，使用 `DSH_CHECKOUT` 指定已准备好工具链和 Client 声明的 Harness checkout：
+先安装仓库本地工具，再选择已准备公开声明的 Harness checkout。`DSH_CHECKOUT` 只用于构建依赖，不由本包修改。
 
 ```bash
-DSH_CHECKOUT=/root/deepseek-harness pnpm build
-DSH_CHECKOUT=/root/deepseek-harness pnpm typecheck
-pnpm build:client
+pnpm install --ignore-scripts
+DSH_CHECKOUT=/absolute/harness pnpm typecheck
+DSH_CHECKOUT=/absolute/harness pnpm test
+DSH_CHECKOUT=/absolute/harness pnpm build
 ```
-
-构建、类型检查和测试使用本仓库安装的 TypeScript 5.9.3、tsdown 0.22.14、Vitest 4.1.8。先运行 `pnpm install --ignore-scripts`；`DSH_CHECKOUT` 只选择目标 Host 源码和声明，构建仅刷新必要的 Host package links，不覆盖本地编译器、测试库或 React。安装和移除默认检查，显式 `--install` / `--remove` 才执行；统一要求 `DSH_CHECKOUT`、`DSH_HOME`、`DSH_PROFILE`。操作范围见 [安装地图](.intent/state/STATE.md#installation-maintenance-and-removal)。
-
-根目录不是可安装的 DSH 插件。已经准备好的实现注册目标为：
 
 ```bash
-dsh plugin --profile web add /absolute/plugin-checkout/packages/dsh-right-sidebar
+DSH_CHECKOUT=/absolute/harness DSH_HOME=/absolute/private-home DSH_PROFILE=web bash scripts/setup.sh --check
+DSH_CHECKOUT=/absolute/harness DSH_HOME=/absolute/private-home DSH_PROFILE=web bash scripts/setup.sh --install
+DSH_CHECKOUT=/absolute/harness DSH_HOME=/absolute/private-home DSH_PROFILE=web bash scripts/uninstall.sh --check
+DSH_CHECKOUT=/absolute/harness DSH_HOME=/absolute/private-home DSH_PROFILE=web bash scripts/uninstall.sh --remove
 ```
 
-安装消费者使用子包路径；通过 `dsh plugin add` 事务更新 profile 依赖、解析路径和 Bundle。公开 `/client` 导出、renderer id 和浏览器存储身份独立于仓库位置。文件接收与遮罩由独立的 dsh-file-drop 插件及其消费者提供；sidebar 只拥有布局与内部 docking，不要求该插件。
-
-浏览器工作区布局保存在 `@dsh-external/dsh-right-sidebar/workbench/workspace/2`；Host 显隐、宽度与最大化使用 `dsh.layout.details.workspace.v2.<workspaceId>`。旧 Session 布局 `@dsh-external/dsh-right-sidebar/workbench/1` 保留原值，在工作台提供明确的导入选择。导入仅允许空工作区，保留实例 ID、opaque descriptor 和来源 Session，不合并冲突记录或清除草稿。Harness 0.2.1-alpha.1 原生 Session sidebar 通过组合 profile 的独立业务桥接接入同一 external 树；安装脚本不擅自禁用业务消费者。
+安装/移除只调用所选 checkout 的正常 `dsh plugin` 事务；不应用或回撤 Host 源码补丁，不改原生 provider，不重启服务，也不删除浏览器存储或草稿。默认模式只检查。事务后检查 profile dependency、lockfile、resolved module、effective config 和 Bundle；CLI 成功不能代替真实浏览器验收。

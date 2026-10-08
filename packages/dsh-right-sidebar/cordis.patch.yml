@@ -1,5 +1,4 @@
-# dsh-right-sidebar bundle layer（lib/ 构建出来之前不可安装）。browser
-# half 将标签平台挂到官方 details 真列，并把开关放入全局 navbar。
+# The browser half provides workspace grouping; the native sidebar remains enabled.
 
 - insert:
     - id: right-sidebar

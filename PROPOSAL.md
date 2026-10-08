@@ -1,3 +1,5 @@
+> Historical implementation evidence. The current 0.2.0 browser entry only provides native workspace grouping; this document does not describe the active entry. See README.md and .intent/state/STATE.md.
+
 # dsh-right-sidebar 实现设计
 
 > 本文是实现资料，不是语义权威。意图、稳定 API 与验收条件以 [.intent/state/STATE.md](.intent/state/STATE.md) 为准。
