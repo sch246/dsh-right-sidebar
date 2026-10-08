@@ -2,7 +2,7 @@
 
 `0.2.0` 为启用的 DeepSeek Harness 原生侧栏提供工作区分组。原生 provider 是唯一布局、排序、选择、导航历史和 occurrence owner；本包不注册 `details`、全局控件或另一套布局。
 
-当前 browser entry 发布 `ctx.sidebarRightGrouping`、根作用域业务 Factory 和只读恢复枚举。完整 native slot adapter 与事务 facade 待已提交原生接口接线；此阶段不宣称兼容旧 `0.1.x` tree API。旧 tree、store、panel、toggle、ledger 和 Host 补丁已删除，历史源码保留在 Git 与意图归档。
+当前 browser entry 发布 `ctx.sidebarRightGrouping`、根作用域业务 Factory 和只读恢复枚举。`ctx.rightSidebar.registerView` 已接真实原生 registry 与 keyed body/title slots；事务 facade 待已提交原生接口接线；此阶段不宣称兼容旧 `0.1.x` tree API。旧 tree、store、panel、toggle、ledger 和 Host 补丁已删除，历史源码保留在 Git 与意图归档。
 
 ## Grouping service
 
@@ -32,6 +32,17 @@ DSH_CHECKOUT=/absolute/prepared-harness DSH_HOME=/absolute/private-home DSH_PROF
 
 构建只替换本包 `lib/` 和本仓库单包依赖链接。安装/移除使用正常 `dsh plugin` 事务，完整操作入口见 [root README](../../README.md#workspace-operations)。Host 源码和 provider 始终保留，不回撤旧 patch receipt，不手工删除链接，不清除存储，不重启服务。
 
-`rightSidebar.feature` Factory 单独声明根作用域 `rightbar.view` / `rightbar.title`，业务 renderer 仅接收 `instanceId`；原生 tab body/title adapter 将按 `viewId` 渲染它。Factory 生命周期释放其声明与注册，不建立布局或 occurrence 状态。
+`rightSidebar.feature` Factory 单独声明根作用域 `rightbar.view` / `rightbar.title`，业务 renderer 仅接收 `instanceId`；原生 tab body/title adapter 按 `viewId` 渲染它。Factory 生命周期释放其声明与注册，不建立布局或 occurrence 状态。
 
 `readLegacyFeatureRecovery(storage)` 接受 Storage 读取操作，返回 `entries` 与 `issues`。每项提供原始 `location`、`viewId`、`title`、`descriptor` 和明确源归属；workspace 记录缺少源时保持 `missing`。外部 v1、workspace v2 与旧原生 descriptor envelope 可供用户明确选择，旧几何不影响业务 descriptor 的提取，也不导入旧树与 UUID 布局。无效原始数据保留并返回诊断。实际 descriptor 校验、源选择、草稿读取与重新打开属于业务插件；仅备份或列举不能代替恢复验收。旧源码意图和实际验证事实分别见 [.intent/state/STATE.md](../../.intent/state/STATE.md) 与 [.intent/logs/2026-10-08-native-grouping-provider.md](../../.intent/logs/2026-10-08-native-grouping-provider.md)。
+
+## Native business registration
+
+```ts
+ctx.effect(() => ctx.rightSidebar.registerView(
+  'resource-workbench',
+  { multiple: true, keepMounted: true, title: () => localizedTitle },
+))
+```
+
+`definition` 使用原生 `SidebarRightTabDefinition`，仅 `id` 与 `kind` 由静态 `viewId` 提供；body/title renderer 仍由业务插件登记到 `rightbar.view` / `rightbar.title`。原生 tab metadata 包含 `{instanceId,viewId,restoreDescriptor?}`；原生 tab record 单独拥有 source、group 和 navigation。没有有效业务 metadata 的 occurrence 显示错误，不在 render 中生成身份或借用当前 Session。Guide 默认打开 kind 不提供业务 metadata；业务 launcher 必须显式准备并通过原生事务打开，不能依赖默认 Guide open 来创建业务实例。登记卸载不执行业务 close，不删除原生 occurrence 或草稿。

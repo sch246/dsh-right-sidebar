@@ -1,0 +1,7 @@
+# Native feature type and renderer registration
+
+The thin `rightSidebar.registerView` face registers native kind and implementation id from the business view id, preserving the native definition's routing, guide and retention fields. Native body/title registrations forward the committed feature metadata to the one root business Factory. There is no feature occurrence inventory, layout writer, callback map or persistence ledger. Registration teardown releases routing and rendering, while native unavailable records and feature drafts remain intact.
+
+Durable metadata must identify the receiving view and a nonempty business instance. Missing or mismatched records fail visibly instead of rendering an unrelated feature or minting identity. Static native Guide open does not supply business metadata; feature launchers must prepare a business instance explicitly before their native transaction. Actual navigation, pin, checkpoint, content history and restoration continue to await the native transaction implementation, not its provisional type declarations.
+
+A focused maintained-registry check covers registration, duplicate rejection, unload and re-registration; a durable metadata check covers missing and mismatched identities. Earlier eighteen grouping/Factory/recovery checks are retained evidence and were not rerun. Central core declarations were refreshed after the first attempted build encountered old artifacts; the source API was present and no shim was added. Composed Browser and five-plane acceptance remain final integration work.

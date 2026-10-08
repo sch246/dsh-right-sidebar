@@ -59,7 +59,8 @@
     "../logs/2026-09-09-workspace-owned-sidebar.md",
     "../logs/2026-10-08-workspace-client-reconstruction.md",
     "../logs/2026-10-08-native-grouping-provider.md",
-    "../logs/2026-10-08-native-feature-retirement.md"
+    "../logs/2026-10-08-native-feature-retirement.md",
+    "../logs/2026-10-08-native-feature-registration.md"
   ],
   "protocol": {
     "id": "meta-intent",
