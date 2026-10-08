@@ -43,11 +43,14 @@ function deferred<T>() {
 describe('workspace workbench', () => {
   it('keeps binding, instances, close callbacks and group history on same-workspace Session changes', async () => {
     const { runtime, face } = fixture()
+    const emptyGroup = runtime.getActiveGroup(a)
+    expect(emptyGroup).toBeTruthy()
     const closed = vi.fn()
     await runtime.openInstance(a, { id: 'one', viewId: 'editor', title: 'One', restoreDescriptor: { sourceSessionId: 's-a', draft: 'keep' }, onClosed: closed })
     await runtime.openInstance(a, { id: 'two', viewId: 'editor', title: 'Two' })
     const source = face()
     const group = runtime.getInstanceGroup(a, 'one')
+    expect(runtime.getActiveGroup(a)).toBe(emptyGroup)
     const navigation = runtime.beginNavigation(a)
     runtime.selectWorkspace(a)
     expect(face()).toBe(source)

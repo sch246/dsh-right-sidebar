@@ -361,6 +361,12 @@ export class RightSidebarRuntime implements RightSidebarService {
   }
 
   /** @inheritdoc */
+  getActiveGroup(workspaceId: RightSidebarWorkspaceId): string {
+    this.#assertMounted(workspaceId)
+    return this.#workspace(workspaceId).snapshot.activeGroupId
+  }
+
+  /** @inheritdoc */
   getInstanceGroup(workspaceId: RightSidebarWorkspaceId, id: string): string {
     this.#assertAlive()
     const session = this.#workspaces.get(workspaceId)

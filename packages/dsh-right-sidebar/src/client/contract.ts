@@ -188,9 +188,9 @@ export interface RightSidebarInstanceMembership {
 
 /** Public `ctx.rightSidebar` face for launchers and grouped workspace instances. */
 export interface RightSidebarService {
-  /** Current Host registry workspace; absence forbids attributed mutations. */
   /** Reference-stable projection invalidated after authoritative instance/layout commits. */
   readonly instances: HostObservable<readonly RightSidebarInstanceMembership[]>
+  /** Current Host registry workspace; absence forbids attributed mutations. */
   readonly currentWorkspace: HostObservable<RightSidebarWorkspaceId | undefined>
   /** List attributable saved Session layouts without selecting or deleting them. */
   listLegacyLayouts(workspaceId: RightSidebarWorkspaceId): readonly RightSidebarSessionId[]
@@ -208,6 +208,8 @@ export interface RightSidebarService {
     instance: RightSidebarInstanceInput,
     options?: RightSidebarOpenOptions,
   ): Promise<string>
+  /** Read the current bound workspace destination group, including its empty launcher group. */
+  getActiveGroup(workspaceId: RightSidebarWorkspaceId): string
   /** Return the group that owns an existing instance. */
   getInstanceGroup(workspaceId: RightSidebarWorkspaceId, id: string): string
   /** Resolve an existing group without changing layout. */

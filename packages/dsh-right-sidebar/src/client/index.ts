@@ -86,6 +86,7 @@ export function apply(ctx: ClientContext): void {
       instance: RightSidebarInstanceInput,
       options?: RightSidebarOpenOptions,
     ): Promise<string> => runtime.openInstance(workspaceId, instance, options),
+    getActiveGroup: (workspaceId: RightSidebarWorkspaceId): string => runtime.getActiveGroup(workspaceId),
     getInstanceGroup: (workspaceId: RightSidebarWorkspaceId, id: string): string =>
       runtime.getInstanceGroup(workspaceId, id),
     resolveTarget: (workspaceId: RightSidebarWorkspaceId, target: RightSidebarTarget): string | undefined =>
