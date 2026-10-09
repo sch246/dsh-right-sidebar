@@ -2,7 +2,7 @@
 
 `0.2.0` 为启用的 DeepSeek Harness 原生侧栏提供工作区分组。原生 provider 是唯一布局、排序、选择、导航历史和 occurrence owner；本包不注册 `details`、全局控件或另一套布局。
 
-当前 browser entry 发布 `ctx.sidebarRightGrouping`、根作用域业务 Factory 和只读恢复枚举。`ctx.rightSidebar.registerView` 已接真实原生 registry 与 keyed body/title slots；`ctx.rightSidebar.native` 直接引用已启用的原生公开服务；本包不保留旧 `0.1.x` tree API。旧 tree、store、panel、toggle、ledger 和 Host 补丁已删除，历史源码保留在 Git 与意图归档。
+当前 browser entry 发布 `ctx.sidebarRightGrouping`、根作用域业务 Factory 。`ctx.rightSidebar.registerView` 已接真实原生 registry 与 keyed body/title slots；`ctx.rightSidebar.native` 直接引用已启用的原生公开服务；本包不保留旧 `0.1.x` tree API。旧 tree、store、panel、toggle、ledger 和 Host 补丁已删除，历史源码保留在 Git 与意图归档。
 
 ## Grouping service
 
@@ -30,11 +30,11 @@ DSH_CHECKOUT=/absolute/prepared-harness pnpm build
 DSH_CHECKOUT=/absolute/prepared-harness DSH_HOME=/absolute/private-home DSH_PROFILE=web bash scripts/setup.sh --install
 ```
 
-构建只替换本包 `lib/` 和本仓库单包依赖链接。安装/移除使用正常 `dsh plugin` 事务，完整操作入口见 [root README](../../README.md#workspace-operations)。Host 源码和 provider 始终保留，不回撤旧 patch receipt，不手工删除链接，不清除存储，不重启服务。
+构建只替换本包 `lib/` 和本仓库单包依赖链接。安装/移除使用正常 `dsh plugin` 事务，完整操作入口见 [root README](../../README.md#workspace-operations)。Host 源码和 provider 始终保留，不回撤旧 patch receipt，不手工删除链接，不清除当前布局或草稿，不重启服务。
 
 `rightSidebar.feature` Factory 单独声明根作用域 `rightbar.view` / `rightbar.title`，业务 renderer 仅接收 `instanceId`；原生 tab body/title adapter 按 `viewId` 渲染它。Factory 生命周期释放其声明与注册，不建立布局或 occurrence 状态。
 
-`readLegacyFeatureRecovery(storage)` 接受 Storage 读取操作，返回 `entries` 与 `issues`。每项提供原始 `location`、`viewId`、`title`、`descriptor` 和明确源归属；workspace 记录缺少源时保持 `missing`。外部 v1、workspace v2 与旧原生 descriptor envelope 可供用户明确选择，旧几何不影响业务 descriptor 的提取，也不导入旧树与 UUID 布局。无效原始数据保留并返回诊断。实际 descriptor 校验、源选择、草稿读取与重新打开属于业务插件；仅备份或列举不能代替恢复验收。旧源码意图和实际验证事实分别见 [.intent/state/STATE.md](../../.intent/state/STATE.md) 与 [.intent/logs/2026-10-08-native-grouping-provider.md](../../.intent/logs/2026-10-08-native-grouping-provider.md)。
+旧的外部 workbench 与原生 Session/workspace 归档布局按可丢弃缓存处理。Client 激活只删除这四类旧键：`@dsh-external/dsh-right-sidebar/workbench/1`、`@dsh-external/dsh-right-sidebar/workbench/workspace/2`、`dsh.sidebar-right.v1.*`、`dsh.sidebar-right.workspace.v2.*`。当前 `dsh.sidebar-right.v2.<group>` 布局和文档草稿不在清理范围内，不提供旧 descriptor 枚举或升级恢复入口。
 
 ## Native business registration
 
