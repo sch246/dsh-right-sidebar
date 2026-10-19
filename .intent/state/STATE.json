@@ -1,7 +1,7 @@
 {
   "$schema": "meta-intent/0.2/state",
   "id": "dsh-right-sidebar",
-  "revision": "0.4.0-draft.26",
+  "revision": "0.4.0-draft.27",
   "status": "draft",
   "document": "STATE.md",
   "logs": [
@@ -83,9 +83,9 @@
       "id": "target.deepseek-harness",
       "kind": "git-repository",
       "uri": "https://github.com/deepseek-ai/deepseek-harness.git",
-      "revision": "c291e7961a515f6d7af9304e7fd1d257929aef26",
-      "scope": "selected recomposition target; its official sidebar is the realization base and this package owns only missing STATE effects",
-      "worktree": "clean detached candidate at /root/worktrees/dsh-harness-current; no accepted realization"
+      "revision": "94331e0d6ae81cd60ccb80ee7e45ba8a4268f863",
+      "scope": "local RC.2 integration with native grouping, transaction and navigation enhancements; package semver alone does not establish unmodified official Host support",
+      "worktree": "isolated candidate selected through explicit DSH_CHECKOUT; runtime acceptance remains separate"
     },
     {
       "id": "protocol.meta-intent",

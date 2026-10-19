@@ -63,7 +63,7 @@ On Client activation, discard the retired external workbench keys and native Ses
 
 ## Installation, maintenance and removal
 
-The plugin requires the public Workspace and Session catalogs; it has no viewer, manager, file-drop or other business dependency. Native group ownership and content APIs are prepared in the selected Harness checkout. The base version is `0.2.1-alpha.1` at `5badb15009`, plus the combined native grouping enhancements; vanilla base support must not be claimed.
+The plugin requires the public Workspace and Session catalogs; it has no viewer, manager, file-drop or other business dependency. Native group ownership and content APIs are prepared in the selected Harness checkout. The selected target is local Harness `0.2.1-rc.2` with Cordis `4.0.5` and the combined native grouping, transaction and navigation enhancements. Exact package peers name this checked target; semver alone does not establish support in an unmodified official Host. Recheck public declarations and build before targeting another version.
 
 | Operation | Entry from this checkout | Effects |
 | --- | --- | --- |
@@ -81,7 +81,7 @@ After a transaction verify the profile dependency, lockfile, resolved module, ef
 
 - The selected protocol defines how the embedded semantic package and its bootstrap are discovered; those concrete names are protocol realization, not sidebar intent.
 - Local plugin and Harness worktrees are bootstrap evidence only. Local paths, dirty states and profile links are not portable acceptance.
-- The current reconstruction targets Harness `0.2.1-alpha.1` commit `5badb15009`. The prior Harness `dsh-v0.1.2-alpha.2` commit `0a53fb55bea101816fa226bb964ae2bed71c343b` and its receipts remain historical realization evidence.
+- The current reconstruction targets local Harness `0.2.1-rc.2` integration commit `94331e0d6ae81cd60ccb80ee7e45ba8a4268f863`. The prior Harness `dsh-v0.1.2-alpha.2` commit `0a53fb55bea101816fa226bb964ae2bed71c343b` and its receipts remain historical realization evidence.
 
 ## Current decisions
 

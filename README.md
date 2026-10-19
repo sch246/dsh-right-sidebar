@@ -10,7 +10,9 @@ DeepSeek Harness 原生右侧栏的工作区分组与功能增强包。原生 `u
 
 ## Workspace operations
 
-先安装仓库本地工具，再选择已准备公开声明的 Harness checkout。`DSH_CHECKOUT` 只用于构建依赖，不由本包修改。
+选择已准备公开声明的 Harness checkout，并使用本仓独立依赖目录。当前构建工具为 TypeScript 6.0.3、tsdown 0.22.2、Vitest 4.1.11 与 jsdom 29.1.1，pnpm 11.28.5 只用于显式准备依赖。`DSH_CHECKOUT` 只用于构建依赖，不由本包修改。
+
+本轮目标是带所需 native grouping、事务和导航增强 API 的本地 Harness `0.2.1-rc.2`，配套 Cordis `4.0.5`。包版本本身不证明未经定制的官方 Host 具备这些接口；安装前必须核对目标公开声明并构建。Peer 固定到本轮目标，其他版本需另行验证。
 
 ```bash
 pnpm install --ignore-scripts

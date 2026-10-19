@@ -21,7 +21,7 @@ Public Session catalog 只公开 readiness，没有初始失败轴：尚未到�
 
 ## Build and profile operations
 
-从仓库根目录运行；Host 必须提供 `SidebarRightGrouping` 公开声明。目标基础版本为 Harness `0.2.1-alpha.1`，并需要组合升级的 native grouping 接口，不能宣称 vanilla `5badb15009` 已支持。
+从仓库根目录运行；Host 必须提供 `SidebarRightGrouping` 公开声明。本轮目标为 Harness `0.2.1-rc.2` 与 Cordis `4.0.5`，并需要本地组合的 native grouping、事务与导航增强 API。Peer 固定到已构建目标；包 semver 本身不证明未经定制的官方 Host 具备这些接口。其他版本须重新核对公开声明与构建。
 
 ```bash
 DSH_CHECKOUT=/absolute/prepared-harness pnpm typecheck
@@ -47,7 +47,7 @@ ctx.effect(() => ctx.rightSidebar.registerView(
 
 `definition` 使用原生 `SidebarRightTabDefinition`，`id` 与 `kind` 由静态 `viewId` 提供，`prepared:true` 由本包固定；body/title renderer 仍由业务插件登记到 `rightbar.view` / `rightbar.title`。原生 tab metadata 包含 `{instanceId,viewId,restoreDescriptor?}`；原生 tab record 单独拥有 source、group 和 navigation。没有有效业务 metadata 的 occurrence 显示错误，不在 render 中生成身份或借用当前 Session。prepared 类型的唯一 Guide entry 仍保留原生 Guide。业务 keyed Guide entry 必须显式准备并通过原生事务打开，不能在 renderer 中生成业务实例。登记卸载不执行业务 close，不删除原生 occurrence 或草稿。
 
-所有入口登记到原生 `guide`，共享 `SidebarRightGuideCard` 的图标、标题、说明、快捷键和可选附加动作样式。原生布局支持嵌套横向与纵向分组，拖动内容边缘分割、中央合并；空组自动合并，唯一组保留入口页。组内默认固定图标纵栏，可切换横向标签。纵栏组动作位于底部，全局侧栏控件仍位于最右上组顶部。
+所有入口登记到原生 `guide`，共享 `SidebarRightGuideCard` 的图标、标题、说明、快捷键和可选附加动作样式。原生布局支持嵌套横向与纵向分组，拖动内容边缘分割、中央合并；空组自动合并，唯一组保留入口页。组内默认横向标签，可切换固定图标纵栏。纵栏组动作位于底部，全局侧栏控件仍位于最右上组顶部。
 
 `targetForInstance(instanceId, groupId?)` reads the native committed projection and returns a live native target. A captured group restricts the lookup; ambiguous business identities reject. This method neither opens nor restores tabs and never infers transaction completion. `readFeatureMetadata` validates the saved feature envelope for business-owned cold restoration.
 
