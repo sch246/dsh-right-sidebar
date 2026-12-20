@@ -1,5 +1,7 @@
 # dsh-right-sidebar
 
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](https://github.com/the-shop/mitnc/blob/main/LICENSE)
+
 DeepSeek Harness 原生右侧栏的工作区分组与功能增强包。原生 `ui-sidebar-right` 保持启用，并拥有唯一布局树、标签排序、选择、导航历史、occurrence 与持久化；本包不创建另一套侧栏。 各组默认使用横向标签页，左上角按钮可切换为纵向图标栏；方向偏好由原生布局保存。
 
 当前 `0.2.0` browser entry 提供独立 `sidebarRightGrouping`、业务 renderer Factory、原生 kind/body/title 登记。它通过公开 Workspace registry 和 Session catalog 解析归属，等待必要基线；child 沿 `SessionSummary.parentId` 查找最近注册祖先，原始 child 仍是业务来源。未知来源、缺失祖先、祖先环、冲突归属和注册表失败均报错。只有确认已知且无工作区的 root Session 返回 `none`，不按 path/cwd 推测。
